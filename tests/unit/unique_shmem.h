@@ -20,15 +20,18 @@
 #ifndef UNIQUE_SHMEM_T
 #define UNIQUE_SHMEM_T
 
-#include <stdio.h>
-#include <unistd.h>
-#include <stdbool.h>
-#include <signal.h>
 #include <assert.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
 
 enum { SHMEM_KEY_MAX_LEN = 32 };
 static char unique_shmem_key[SHMEM_KEY_MAX_LEN];
 #define SHMEM_KEY unique_shmem_key
+
+static pid_t shm_owner_pid;
 
 static bool test_and_delete_shmems(void) {
     bool shmem_exists = false;
@@ -52,13 +55,14 @@ static bool test_and_delete_shmems(void) {
 
 static void sighandler(int signum)
 {
-    if (signum == SIGABRT) {
-        fprintf(stderr, "DLB TEST[%d]: SIGABRT captured\n", getpid());
-        /* Clean up shared memories */
+    if (getpid() == shm_owner_pid) {
+        /* fprintf is not async-safe */
+        static const char msg[] = "DLB TEST: signal caught, removing shared memory\n";
+        (void)!write(STDERR_FILENO, msg, sizeof(msg) - 1);
+
         test_and_delete_shmems();
-        /* Call default SIGABRT handler since flag SA_RESETHAND is being used */
-        raise(signum);
     }
+    raise(signum); /* SA_RESETHAND restored the default action */
 }
 
 __attribute__((constructor))
@@ -68,18 +72,27 @@ static void initialize_unique_shmem_key(void) {
 
 
 __attribute__((constructor))
-static void delete_shmems_on_abort(void) {
+static void delete_shmems_on_signal(void)
+{
+    shm_owner_pid = getpid();
+
     struct sigaction sa;
     sa.sa_handler = sighandler;
     sa.sa_flags = SA_RESETHAND;
     sigemptyset(&sa.sa_mask);
-    sigaction(SIGABRT, &sa, NULL);
+    const int sigs[] = { SIGABRT, SIGTERM, SIGINT, SIGHUP };
+    enum { num_sigs = sizeof(sigs) / sizeof(sigs[0]) };
+    for (size_t i = 0; i < num_sigs; ++i) {
+        sigaction(sigs[i], &sa, NULL);
+    }
 }
 
 __attribute__((destructor))
-static void assert_noshm(void) {
-    bool shmem_exists = test_and_delete_shmems();
-    assert( !shmem_exists );
+static void assert_noshm(void)
+{
+    if (getpid() != shm_owner_pid) return;
+
+    if (test_and_delete_shmems()) abort();
 }
 
 #endif /* UNIQUE_SHMEM_T */

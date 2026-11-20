@@ -17,10 +17,6 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-/*<testinfo>
-    test_generator="gens/basic-generator"
-</testinfo>*/
-
 #include "unique_shmem.h"
 #include "test_process.h"
 
@@ -111,17 +107,16 @@ int main(int argc, char **argv) {
     /* Fork with CUSTOM environment */
     char **new_environ = malloc(3*sizeof(char*)); // 2 variables + NULL
     // OMP_NUM_THREADS
-    char var1[32] = "OMP_NUM_THREADS=";
-    strcat(var1, getenv("OMP_NUM_THREADS"));
-    const size_t var1len = strlen(var1) + 1;
+    const char *env1 = getenv("OMP_NUM_THREADS");
+    if (!env1) env1 = "";
+    const size_t var1len = strlen(env1) + sizeof("OMP_NUM_THREADS=");
     new_environ[0] = malloc(var1len);
-    snprintf(new_environ[0], var1len, "%s", var1);
+    snprintf(new_environ[0], var1len, "OMP_NUM_THREADS=%s", env1);
     // DLB_ARGS
-    char var2[64] = "DLB_ARGS=";
-    strcat(var2, getenv("DLB_ARGS"));
-    const size_t var2len = strlen(var2) + 1;
+    const char *env2 = getenv("DLB_ARGS"); /* previously defined, update pointer */
+    const size_t var2len = strlen(env2) + sizeof("DLB_ARGS=");
     new_environ[1] = malloc(var2len);
-    snprintf(new_environ[1], var2len, "%s", var2);
+    snprintf(new_environ[1], var2len, "DLB_ARGS=%s", env2);
     //
     new_environ[2] = NULL;
     test_fork(&mask, &new_environ);

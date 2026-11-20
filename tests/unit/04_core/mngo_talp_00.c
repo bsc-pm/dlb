@@ -17,10 +17,6 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-/*<testinfo>
-    test_generator="gens/basic-generator"
-</testinfo>*/
-
 #include "LB_core/DLB_kernel.h"
 #include "LB_core/spd.h"
 #include "dlb_errors.h"

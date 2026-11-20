@@ -17,11 +17,6 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-/*<testinfo>
-    test_generator="gens/basic-generator"
-    test_exec_fail=yes
-</testinfo>*/
-
 #include "unique_shmem.h"
 
 #include "LB_comm/shmem.h"

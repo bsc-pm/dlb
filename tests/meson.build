@@ -40,7 +40,7 @@ tests = {
     'pm_00'               : {},
   },
   '02_shmem' : {
-    'async_00' : {},
+    'async_00'            : {},
     'barrier_00'          : {},
     'barrier_01'          : {},
     'cpuinfo_00'          : {},
@@ -69,6 +69,7 @@ tests = {
     'shmem_fail_01'       : {'should_fail': true},
     'shmem_lewi_async_00' : {},
     'shmem_lewi_async_01' : {},
+    'shmem_mngo_01'       : {},
     'shmem_size_00'       : {},
     'shmem_talp_00'       : {'source' : 'talp_00.c'},
     'shmem_versions_00'   : {},
@@ -88,6 +89,13 @@ tests = {
     'drom_00'             : {},
     'lewi_00_async'       : {'source' : 'lewi_00.c', 'dlb_args' : '--mode=async'},
     'lewi_00_poll'        : {'source' : 'lewi_00.c', 'dlb_args' : '--mode=polling'},
+    'mngo_00'             : {},
+    'mngo_balancer_00'    : {},
+    'mngo_drom_00'        : {},
+    'mngo_metrics_00'     : {},
+    'mngo_regions_00'     : {},
+    'mngo_resources_00'   : {},
+    'mngo_talp_00'        : {},
     'node_barrier_00'     : {},
     'node_barrier_01'     : {},
     'spd_00'              : {},
@@ -96,13 +104,6 @@ tests = {
     'talp_01_lewi'        : {'source' : 'talp_01.c', 'dlb_args' : '--lewi'},
     'talp_02'             : {},
     'talp_03'             : {},
-    'mngo_00'             : {},
-    'mngo_regions_00'     : {},
-    'mngo_metrics_00'     : {},
-    'mngo_resources_00'   : {},
-    'mngo_drom_00'        : {},
-    'mngo_talp_00'        : {},
-    'mngo_balancer_00'    : {},
   },
   '05_api' : {
     'api_00'              : {},
@@ -114,16 +115,16 @@ tests = {
     'api_drom_02'         : {},
     'api_monitor_00'      : {},
     'api_monitor_01'      : {},
-    'api_talp_00'         : {},
-    'api_talp_attach_00'  : {},
-    'api_talp_versions_00': {'args' : [meson.project_source_root() / 'tests/abi']},
-    'api_talp_nvtx_00'    : {},
     'api_sp_00'           : {},
     'api_sp_01_async'     : {'source' : 'api_sp_01.c', 'dlb_args' : '--mode=async'},
     'api_sp_01_poll'      : {'source' : 'api_sp_01.c', 'dlb_args' : '--mode=polling'},
     'api_sp_03_async'     : {'source' : 'api_sp_03.c', 'dlb_args' : '--mode=async'},
     'api_sp_03_poll'      : {'source' : 'api_sp_03.c', 'dlb_args' : '--mode=polling'},
     'api_sp_04'           : {},
+    'api_talp_00'         : {},
+    'api_talp_attach_00'  : {},
+    'api_talp_nvtx_00'    : {},
+    'api_talp_versions_00': {'args' : [meson.project_source_root() / 'tests/abi']},
     'fortran_api_00'      : {'source' : 'fortran_api_00.f90'},
     'fortran_api_barrier_00' : {'source' : 'fortran_api_barrier_00.f90'},
     'fortran_api_drom_00' : {'source' : 'fortran_api_drom_00.f90'},
@@ -175,7 +176,18 @@ initial_env.append('DLB_ARGS', '--debug-opts=wall', separator: ' ')
 foreach suite, suite_tests : tests
   foreach test_name, test_props : suite_tests
 
-    if test_props.has_key('generated_source')
+    xfail = test_props.get('should_fail', false)
+    is_generated = test_props.has_key('generated_source')
+
+    suites = [suite]
+    if xfail
+      suites += ['xfail']
+    endif
+    if suite == '06_plugins' or is_generated
+      suites += ['meson-only']
+    endif
+
+    if is_generated
       is_python = false
       src = test_props['generated_source']
     else
@@ -210,8 +222,8 @@ foreach suite, suite_tests : tests
     test(test_name, test_program,
       env : test_env,
       args : test_args,
-      should_fail : test_props.get('should_fail', false),
-      suite : suite,
+      should_fail : xfail,
+      suite : suites,
       depends : plugin_dep,
     )
   endforeach

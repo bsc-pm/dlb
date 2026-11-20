@@ -17,10 +17,6 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-/*<testinfo>
-    test_generator="gens/basic-generator"
-</testinfo>*/
-
 #include "apis/dlb_talp.h"
 #include "LB_comm/shmem.h"
 #include "LB_comm/shmem_async.h"

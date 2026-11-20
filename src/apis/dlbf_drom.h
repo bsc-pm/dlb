@@ -34,7 +34,7 @@
      &          bind(c, name='DLB_DROM_GetNumCpus')
             use iso_c_binding
             integer(kind=c_int) :: ierr
-            integer(kind=c_int), intent(in) :: ncpus
+            integer(kind=c_int), intent(out) :: ncpus
         end function dlb_drom_getnumcpus
 
         function dlb_drom_setprocessmaskstr(pid, mask, flags) result (ierr)
