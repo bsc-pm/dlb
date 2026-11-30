@@ -17,10 +17,6 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-/*<testinfo>
-    test_generator="gens/basic-generator"
-</testinfo>*/
-
 #include "LB_numThreads/numThreads.h"
 #include "apis/dlb_errors.h"
 #include "support/mask_utils.h"
@@ -190,7 +186,6 @@ int main( int argc, char **argv ) {
     assert( CPU_COUNT(&process_mask) == 4 );
     assert( disable_cpu_set(&pm, &mask) == DLB_SUCCESS );
     assert( CPU_COUNT(&process_mask) == 2 );
-
 
     return 0;
 }

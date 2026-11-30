@@ -66,6 +66,23 @@ abi-frozen:
         exit 1
       fi
 
+autotools-tests-sync:
+  image: bscpm/citools
+  stage: test
+  needs: []
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - python3 scripts/gen_autotools_tests.py
+    - |
+      if [ -n "$(git status --porcelain -- tests)" ]; then
+        echo "Generated Autotools test files are out of date."
+        echo "Run: python3 scripts/gen_autotools_tests.py  and commit the result."
+        git status --porcelain -- tests
+        git diff -- tests
+        exit 1
+      fi
+
 talp-pages:test&lint:
     stage: test
     image: $DOCKER_IMAGE

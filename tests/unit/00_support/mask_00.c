@@ -17,10 +17,6 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-/*<testinfo>
-    test_generator="gens/basic-generator"
-</testinfo>*/
-
 /* Test basic mask utils functions that do not need to read system's topology,
  * i.e., mostly mask operations */
 

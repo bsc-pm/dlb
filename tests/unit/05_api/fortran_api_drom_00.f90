@@ -17,32 +17,25 @@
 !  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                !
 !-------------------------------------------------------------------------------!
 
-!<testinfo>
-!   test_generator="gens/fortran-generator"
-!</testinfo>
-
 program test
     use iso_c_binding
     implicit none
     include 'dlbf.h'
     include 'dlbf_drom.h'
-    ! integer, parameter :: N = 100
     integer :: err, ncpus
-    ! type(dlb_monitor_t), pointer :: dlb_monitor
-    ! type(c_ptr) :: dlb_handle_1, dlb_handle_2, dlb_handle_3
-    ! character(9), pointer :: monitor_name
 
     err = DLB_DROM_Attach()
-    if (err /= DLB_SUCCESS) call abort
+    if (err /= DLB_SUCCESS) error stop "dlb_drom_attach failed"
 
+    ncpus = 0
     err = DLB_DROM_GetNumCpus(ncpus)
-    if (ncpus <= 0) call abort
-    if (err /= DLB_SUCCESS) call abort
+    if (err /= DLB_SUCCESS) error stop "dlb_drom_getnumcpus failed"
+    if (ncpus <= 0) error stop "dlb_drom_getnumcpus ncpus error"
 
     err = DLB_DROM_SetProcessMaskStr(0, "0-3", 0)
-    if (err /= DLB_ERR_NOPROC) call abort
+    if (err /= DLB_ERR_NOPROC) error stop "dlb_drom_setprocessmaskstr failed"
 
     err = DLB_DROM_Detach()
-    if (err /= DLB_SUCCESS) call abort
+    if (err /= DLB_SUCCESS) error stop "dlb_drom_detach failed"
 
 end program test

@@ -17,10 +17,6 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-/*<testinfo>
-    test_generator="gens/basic-generator"
-</testinfo>*/
-
 #ifdef HAVE_CONFIG_H
 #include <config.h>
 #endif
@@ -246,7 +242,7 @@ int main(int argc, char *argv[]) {
 #else
 
 int main(int argc, char *argv[]) {
-    return 0;
+    return 77;
 }
 
 #endif /* HAVE_NVTX3_NVTOOLSEXT_H */

@@ -18,8 +18,10 @@ for arg in ${1+"$@"}; do
     esac
 done
 
-AM_INIT_AUTOMAKE([foreign subdir-objects -Wall -Werror])
+AC_CONFIG_AUX_DIR([config-aux])
 AC_CONFIG_MACRO_DIR([m4])
+
+AM_INIT_AUTOMAKE([foreign subdir-objects -Wall -Werror])
 
 # Enable silent rules if available
 supported_silent_rules=1
@@ -524,9 +526,6 @@ AC_CONFIG_FILES([
     src/apis/dlb.h
     src/apis/python_bindings/dlb.py
 ])
-AC_CONFIG_FILES([tests/gens/basic-generator], [chmod +x tests/gens/basic-generator])
-AC_CONFIG_FILES([tests/gens/fortran-generator], [chmod +x tests/gens/fortran-generator])
-AC_CONFIG_FILES([tests/gens/mpi-generator], [chmod +x tests/gens/mpi-generator])
 
 # Some user guide files are generated, link the rest if necessary to the build dir
 AC_CONFIG_LINKS([

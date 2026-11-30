@@ -17,10 +17,6 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-/*<testinfo>
-    test_generator="gens/basic-generator -a --mode=polling|--mode=async"
-</testinfo>*/
-
 #include "unique_shmem.h"
 
 #include "apis/dlb_sp.h"

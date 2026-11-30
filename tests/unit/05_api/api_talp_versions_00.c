@@ -17,9 +17,6 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-/* No testinfo for bets. This test needs the abi directory and we don't have an
- * easy way of passing it. Until we implement it, this test runs only with Meson. */
-
 #include "tmpdir.h"
 
 #include "apis/dlb_talp.h"
@@ -210,13 +207,23 @@ static int check_json_output(const char *dir) {
 
 int main(int argc, char **argv) {
 
-    /* For now we're only interested for CI reasons, we can skip other architectures. */
+    /* This test compares the ABI library's golden files against the current
+     * build.  The golden files capture the x86-64 Linux ABI, so the test must
+     * be skipped on other architectures.
+     *
+     * Keep the architecture check outside the preprocessor macros to avoid
+     * compiler warnings (e.g. unreachable code or unused static functions)
+     * that may become errors when building with -Wall. */
 #if !defined(__x86_64__) || !defined(__linux__)
-    // skip RC convention in Meson
-    return 77;
+    const char *ABI_ARCH = NULL;
+#else
+    const char *ABI_ARCH = "x86_64";
 #endif
 
-#define ABI_ARCH "x86_64"
+    if (!ABI_ARCH) {
+        /* Skip RC convention */
+        return 77;
+    }
 
     const char *dir;
 
@@ -224,8 +231,7 @@ int main(int argc, char **argv) {
         /* Meson passes dir by argument */
         dir = argv[1];
     } else if ((dir = getenv("DLB_ABI_DIR")) != NULL) {
-        /* We could use environment variables also, but lit starts with a clean
-         * environment. This is left here in case we use it in the future. */
+        /* Automake sets this */
     } else {
         dir = "tests/abi";
     }

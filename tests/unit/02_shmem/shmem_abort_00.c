@@ -17,10 +17,6 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-/*<testinfo>
-    test_generator="gens/basic-generator"
-</testinfo>*/
-
 /* Test that shared memories are cleaned when the process aborts.
  * The fork is necessary to call the assert_noshm in the destructor
  */

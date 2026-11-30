@@ -17,12 +17,6 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-/*<testinfo>
-  # This test is intentionally ignored when using BETS because we don't build
-  # plugin_tests and stub libraries with Autotools. The test is executed through
-  # the Meson test infrastructure instead, so no test_generator is defined here.
-</testinfo>*/
-
 #include "apis/dlb_errors.h"
 #include "support/debug.h"
 #include "support/options.h"

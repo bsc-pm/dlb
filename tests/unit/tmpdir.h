@@ -62,9 +62,21 @@ static const char *tmpdir_get(void) {
     return test_tmpdir;
 }
 
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-truncation"
+#endif
 /* Convenience: build a path inside the tmpdir. */
 static int tmpdir_path(char *out, size_t outsz, const char *name) {
-    return snprintf(out, outsz, "%s/%s", tmpdir_get(), name);
+    int n = snprintf(out, outsz, "%s/%s", tmpdir_get(), name);
+    if (n < 0 || (size_t)n >= outsz) {
+        fprintf(stderr, "tmpdir_path: path truncated (name=%s)\n", name);
+        abort();
+    }
+    return n;
 }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 #endif /* TMPDIR_H */
