@@ -61,6 +61,10 @@ AM_CPPFLAGS += $(HWLOC_CPPFLAGS) -DHWLOC_LIB
 AM_LDFLAGS += $(HWLOC_LDFLAGS)
 endif
 
+if HAVE_NVTX
+AM_CPPFLAGS += $(NVTX_CPPFLAGS)
+endif
+
 if HAVE_MPI
 AM_MPI_CPPFLAGS = $(MPI_CPPFLAGS) -DMPI_LIB
 AM_MPI_FCFLAGS = $(MPI_FCFLAGS) -DMPI_LIB
@@ -284,6 +288,11 @@ COMMON_SRCS = \
 # to the main library, since it cannot be part of the plugin.
 if ROCM_ROCPROFSDK_PLUGIN
 COMMON_SRCS += src/talp/rocprofiler_sdk_configure.c
+endif
+
+# NVTX injection is part of the main library
+if HAVE_NVTX
+COMMON_SRCS += src/talp/nvtx.c
 endif
 
 noinst_LTLIBRARIES += libdlb_common.la

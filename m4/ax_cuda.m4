@@ -98,4 +98,37 @@ AC_DEFUN([AX_CUDA],
     AC_SUBST([CUDA_CPPFLAGS])
     AC_SUBST([CUDA_LDFLAGS])
     AM_CONDITIONAL([CUPTI_PLUGIN], [test "x$with_cuda" != xno])
+
+    ### NVTX (header-only, either in the system or in the CUDA installation) ###
+    AC_ARG_WITH([nvtx],
+        AS_HELP_STRING([--with-nvtx@<:@=DIR@:>@], [report NVTX ranges as TALP monitoring regions]),
+        [], dnl Implicit: with_nvtx=$withval
+        [with_nvtx=check]
+    )
+    AS_IF([test "x$with_nvtx" != xno], [
+        AS_CASE([$with_nvtx],
+            [yes|check], [
+                user_nvtx_inc_flags="$CUDA_CPPFLAGS"
+            ], [
+                dnl Explicit DIR: it must contain an include directory
+                AS_IF([test -d "$with_nvtx/include"], [
+                    user_nvtx_inc_flags="-I$with_nvtx/include"
+                ], [
+                    AC_MSG_ERROR([Cannot find NVTX include directory: $with_nvtx/include])
+                ])
+            ]
+        )
+        AX_VAR_PUSHVALUE([CPPFLAGS], [$CPPFLAGS $user_nvtx_inc_flags])
+        AC_CHECK_HEADERS([nvtx3/nvToolsExt.h], [
+            NVTX_CPPFLAGS="$user_nvtx_inc_flags"
+        ], [
+            AS_IF([test "x$with_nvtx" != xcheck], [
+                AC_MSG_ERROR([Cannot find NVTX headers])
+            ])
+            with_nvtx=no
+        ])
+        AX_VAR_POPVALUE([CPPFLAGS])
+    ])
+    AC_SUBST([NVTX_CPPFLAGS])
+    AM_CONDITIONAL([HAVE_NVTX], [test "x$with_nvtx" != xno])
 ])

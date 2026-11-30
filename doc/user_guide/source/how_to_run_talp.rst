@@ -339,6 +339,47 @@ print or write a summary at the end of the execution.
    See :ref:`Example 3 of How to run with DLB<examples>` for more information
    on compiling and linking with the DLB library.
 
+.. _talp_nvtx:
+
+NVTX ranges as monitoring regions
+---------------------------------
+
+Applications already annotated with `NVTX <https://github.com/NVIDIA/NVTX>`_
+ranges do not need to be modified: if DLB was built with NVTX support (the
+``nvtx3`` headers are detected at configure time, or ``--with-nvtx=<dir>``), and
+the environment variable ``NVTX_INJECTION64_PATH`` points to the DLB library,
+every NVTX push/pop range is reported as a TALP monitoring region.
+
+- ``nvtxRangePushA``/``nvtxRangePushEx`` ranges are registered with the range
+  message as region name.
+- ``nvtxDomainRangePushEx`` ranges are registered as ``<domain>/<message>``.
+- Nested ranges with the same name are only accounted once, by the outermost range.
+- Only ASCII and registered messages are supported. Ranges started with
+  ``nvtxRangeStart*`` and unicode messages are ignored.
+
+NVTX attaches to an external tool through the environment variable
+``NVTX_INJECTION64_PATH``, which must be set by the user to the same DLB library
+that is preloaded or linked (e.g., ``libdlb_mpi.so`` for MPI executions);
+otherwise, a second copy of DLB would be loaded. Only one tool can be attached
+to NVTX at a time, so NVTX ranges cannot be reported by TALP while running
+under another NVTX tool such as Nsight Systems. NVTX ranges executed while TALP
+is not initialized are ignored.
+
+.. code-block:: bash
+
+    # Pure GPU execution
+    export DLB_AUTO_INIT=1
+    export DLB_ARGS="--talp"
+    export NVTX_INJECTION64_PATH="$DLB_PREFIX/lib/libdlb.so"
+    LD_PRELOAD="$DLB_PREFIX/lib/libdlb.so" ./foo
+
+.. code-block:: bash
+
+    # Hybrid MPI+GPU execution
+    export DLB_ARGS="--talp"
+    export NVTX_INJECTION64_PATH="$DLB_PREFIX/lib/libdlb_mpi.so"
+    mpirun <options> env LD_PRELOAD="$DLB_PREFIX/lib/libdlb_mpi.so" ./foo
+
 Inspecting monitoring regions within the source code
 ----------------------------------------------------
 

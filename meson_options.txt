@@ -10,3 +10,5 @@ option('cuda', type : 'feature', value : 'auto',
   description : 'Build plugin library for CUPTI instrumentation')
 option('extra_tests', type : 'boolean', value : false,
   description : 'Enable extra tests')
+option('nvtx', type : 'feature', value : 'auto',
+  description : 'Report NVTX ranges as TALP monitoring regions')

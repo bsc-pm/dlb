@@ -129,6 +129,12 @@ CUPTI libraries from CUDA allow TALP to obtain performance metrics from NVIDIA G
 --with-cuda=<cuda_prefix>
     Specify where to find CUDA and CUPTI libraries.
 
+--with-nvtx=<nvtx_prefix>
+    Specify where to find the NVTX v3 headers (``nvtx3/nvToolsExt.h``) to
+    report NVTX ranges as TALP monitoring regions. By default, they are looked
+    for in the system and in the CUDA installation. Use ``--without-nvtx`` to
+    disable it.
+
 ROCm may provide support for rocprofilerv2 (now deprecated and only half
 functional with DLB) and for the rocprofiler-sdk (available starting with ROCm
 6.2; recommended). These libraries enable TALP to collect performance metrics from AMD GPUs.
