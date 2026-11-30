@@ -319,45 +319,41 @@ dlb_monitor_t* region_register(const subprocess_descriptor_t *spd, const char* n
         global_region = true;
     }
 
-    /* Found monitor if already registered */
-    if (!anonymous_region) {
-        pthread_mutex_lock(&talp_info->regions_mutex);
-        {
-            monitor = g_tree_lookup(talp_info->regions, name);
-        }
-        pthread_mutex_unlock(&talp_info->regions_mutex);
-
-        if (monitor != NULL) {
-            return monitor;
-        }
-    }
-
-    /* Otherwise, create new monitoring region */
-    monitor = malloc(sizeof(dlb_monitor_t));
-    fatal_cond(!monitor, "Could not register a new monitoring region."
-            " Please report at "PACKAGE_BUGREPORT);
-
-    /* Determine the initial number of assigned CPUs for the region */
-    float avg_cpus = CPU_COUNT(&spd->process_mask);
-
-    /* Construct name if anonymous region */
-    char monitor_name[DLB_MONITOR_NAME_MAX];
-    if (anonymous_region) {
-        snprintf(monitor_name, DLB_MONITOR_NAME_MAX, "Anonymous Region %d",
-                get_new_anonymous_id());
-        name = monitor_name;
-    }
-
-    /* Initialize values */
-    bool have_shmem = talp_info->flags.have_shmem
-        || (talp_info->flags.have_minimal_shmem && global_region);
-    region_initialize(monitor, get_new_monitor_id(), name,
-            spd->id, avg_cpus, spd->options.talp_region_select, have_shmem);
-
-    /* Finally, insert */
+    /* We lock here both the lookup and insert 
+       to prevent race conditions between lookup and insert */
     pthread_mutex_lock(&talp_info->regions_mutex);
     {
-        g_tree_insert(talp_info->regions, (gpointer)monitor->name, monitor);
+        /* Found monitor if already registered */
+        if (!anonymous_region) {
+            monitor = g_tree_lookup(talp_info->regions, name);
+        }
+
+        /* Otherwise, create new monitoring region */
+        if (monitor == NULL) {
+            monitor = malloc(sizeof(dlb_monitor_t));
+            fatal_cond(!monitor, "Could not register a new monitoring region."
+                    " Please report at "PACKAGE_BUGREPORT);
+
+            /* Determine the initial number of assigned CPUs for the region */
+            float avg_cpus = CPU_COUNT(&spd->process_mask);
+
+            /* Construct name if anonymous region */
+            char monitor_name[DLB_MONITOR_NAME_MAX];
+            if (anonymous_region) {
+                snprintf(monitor_name, DLB_MONITOR_NAME_MAX, "Anonymous Region %d",
+                        get_new_anonymous_id());
+                name = monitor_name;
+            }
+
+            /* Initialize values */
+            bool have_shmem = talp_info->flags.have_shmem
+                || (talp_info->flags.have_minimal_shmem && global_region);
+            region_initialize(monitor, get_new_monitor_id(), name,
+                    spd->id, avg_cpus, spd->options.talp_region_select, have_shmem);
+
+            /* Finally, insert */
+            g_tree_insert(talp_info->regions, (gpointer)monitor->name, monitor);
+        }
     }
     pthread_mutex_unlock(&talp_info->regions_mutex);
 
