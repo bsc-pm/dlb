@@ -25,6 +25,20 @@ mpif_dep = dependency('mpi', language : 'fortran', required : get_option('mpi'))
 cuda_dep = dependency('cuda', modules: ['cupti'], required : get_option('cuda'))
 papi_dep = dependency('papi', required : get_option('papi'))
 
+# NVTX is header-only, look for it in the system or in the CUDA installation
+nvtx_dep = dependency('', required : false)
+if not get_option('nvtx').disabled()
+  if cc.has_header('nvtx3/nvToolsExt.h')
+    nvtx_dep = declare_dependency()
+  elif cuda_dep.found() and cc.has_header('nvtx3/nvToolsExt.h',
+      dependencies : cuda_dep.partial_dependency(compile_args : true))
+    nvtx_dep = cuda_dep.partial_dependency(compile_args : true)
+  elif get_option('nvtx').enabled()
+    error('Cannot find NVTX headers (nvtx3/nvToolsExt.h)')
+  endif
+endif
+common_deps += nvtx_dep
+
 ### CFLAGS
 
 add_project_arguments('-DHAVE_CONFIG_H', language : 'c')
@@ -175,10 +189,15 @@ common_srcs = [
   'src/apis/DLB_interface_mngo.c',
 ]
 
+if nvtx_dep.found()
+  common_srcs += 'src/talp/nvtx.c'
+endif
+
 # Convenience library to speed up compilation
 libdlb_common = static_library(
   'dlb_common', common_srcs,
   include_directories : common_includes,
+  dependencies : nvtx_dep,
   gnu_symbol_visibility : 'hidden',
   install : false,
 )
@@ -833,6 +852,7 @@ conf_data.set('HAVE_IMMINTRIN_H', cc.has_header('immintrin.h'))
 have_stdatomic_h = cc.has_header('stdatomic.h')
 conf_data.set('HAVE_STDATOMIC_H', have_stdatomic_h)
 conf_data.set('HAVE_C11_ATOMICS', have_stdatomic_h)
+conf_data.set('HAVE_NVTX3_NVTOOLSEXT_H', nvtx_dep.found())
 conf_data.set('HAVE_ISO_FORTRAN_BINDING_H', cc.has_header('ISO_Fortran_binding.h'))
 conf_data.set('HAVE_MPI_F08_STATUS_TYPE', cc.has_type('MPI_F08_status',
   prefix: '#include <mpi.h>', dependencies: mpi_dep))
@@ -873,6 +893,7 @@ summary({'CC': cc.get_id() + ' ' + cc.version(),
         }, section: 'Compilation')
 papi_plugin = papi_dep.found() ? 'yes' : 'no (will fall back to perf)'
 summary({'HWLOC': hwloc_dep.found(),
+         'NVTX': nvtx_dep.found(),
          'PAPI': papi_plugin,
          'MPI': mpi_dep.found(),
         }, section: 'Configuration')

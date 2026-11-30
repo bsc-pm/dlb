@@ -394,7 +394,7 @@ AX_HWLOC
 # check for PAPI
 AX_PAPI
 
-# check for CUDA
+# check for CUDA and NVTX
 AX_CUDA
 
 # check for ROCm
@@ -700,6 +700,15 @@ AS_IF([test "x$with_hwloc" != xno], [
     hwloc_info=""
 ])
 
+AS_IF([test "x$with_nvtx" != xno], [
+    nvtx_dep="yes"
+    nvtx_info="
+  CPPFLAGS                : $NVTX_CPPFLAGS"
+], [
+    nvtx_dep="no"
+    nvtx_info=""
+])
+
 AS_IF([test "x$with_ear" != xno], [
     ear_plugin="yes (libdlb_ear.so)"
     ear_info="
@@ -752,4 +761,5 @@ SEANERBUS plugin          : $seanerbus_plugin$seanerbus_info
 
 Other libraries
 ---------------
-HWLOC                     : $hwloc_dep$hwloc_info"])
+HWLOC                     : $hwloc_dep$hwloc_info
+NVTX                      : $nvtx_dep$nvtx_info"])
