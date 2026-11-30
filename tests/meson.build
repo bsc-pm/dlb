@@ -113,6 +113,7 @@ tests = {
     'api_drom_01'         : {},
     'api_drom_02'         : {},
     'api_monitor_00'      : {},
+    'api_monitor_01'      : {},
     'api_talp_00'         : {},
     'api_talp_attach_00'  : {},
     'api_sp_00'           : {},
