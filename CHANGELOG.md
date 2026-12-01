@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file
 
 The format is based on [Keep a Changelog](http://keepachangelog.com/).
 
+## [3.8.1] 2026-11-01
+### Added
+- TALP Pages 3.8.0.
+
+### Fixed
+- Fix some compilation issues with atomics in non-GCC compilers.
+- Fix Fortran module dependency in Makefile.
+- Fix wrong number of CPUs detected in TALP in some large nodes.
+- Fix TALP GPU buffer aborting when buffer is full
+- Fix race condition when registering TALP monitoring regions in worker threads.
+
 ## [3.8.0] 2026-09-15
 ### Added
 - New MNGO module (`--mngo`): uses TALP metrics to activate LeWI or to change
@@ -456,6 +467,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/).
 - Scheduling decisions based on HW locality
 - Binary `dlb`
 
+[3.8.1]: https://github.com/bsc-pm/dlb/compare/v3.8.0...v3.8.1
 [3.8.0]: https://github.com/bsc-pm/dlb/compare/v3.7.0...v3.8.0
 [3.7.0]: https://github.com/bsc-pm/dlb/compare/v3.6.0...v3.7.0
 [3.6.2]: https://github.com/bsc-pm/dlb/compare/v3.6.1...v3.6.2
