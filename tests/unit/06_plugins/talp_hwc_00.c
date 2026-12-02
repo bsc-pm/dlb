@@ -20,6 +20,8 @@
 #include "talp/talp_hwc.h"
 
 #include "apis/dlb_errors.h"
+#include "support/debug.h"
+#include "support/options.h"
 #include "talp/backend.h"
 #include "LB_core/spd.h"
 
@@ -43,6 +45,10 @@ void *test_worker_thread(void *arg) {
 }
 
 int main(int argc, char *argv[]) {
+
+    options_t options;
+    options_init(&options, NULL);
+    debug_init(&options);
 
     hw_counters_t hwc = {0};
 

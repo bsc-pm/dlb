@@ -17,8 +17,10 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-#include "talp/backend_manager.h"
+#include "support/debug.h"
+#include "support/options.h"
 #include "talp/backend.h"
+#include "talp/backend_manager.h"
 
 #include <assert.h>
 #include <pthread.h>
@@ -44,6 +46,10 @@ void *test_worker_thread(void *arg) {
 }
 
 int main(int argc, char *argv[]) {
+
+    options_t options;
+    options_init(&options, NULL);
+    debug_init(&options);
 
     const core_api_t test_core_api = {
         .abi_version = DLB_BACKEND_ABI_VERSION,

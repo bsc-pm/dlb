@@ -21,6 +21,8 @@
 
 #include "apis/dlb_errors.h"
 #include "apis/dlb_talp.h"
+#include "support/debug.h"
+#include "support/options.h"
 #include "support/gpu_mask_utils.h"
 #include "talp/backend.h"
 #include "talp/sample.h"
@@ -33,6 +35,10 @@
 
 
 int main(int argc, char *argv[]) {
+
+    options_t options;
+    options_init(&options, NULL);
+    debug_init(&options);
 
     /* Initialize TALP with empty options so that regions and samples
      * are initialized, then manage GPU component from here */

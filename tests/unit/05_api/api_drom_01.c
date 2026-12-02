@@ -81,17 +81,19 @@ int main(int argc, char **argv) {
     char options[64] = "--opt=foo --shm-key=";
     strcat(options, SHMEM_KEY);
 
-    /* Modify DLB_ARGS to include options */
+    /* Construct a new DLB_ARGS if already defined */
+    char *new_dlb_args = NULL;
     const char *dlb_args_env = getenv("DLB_ARGS");
     if (dlb_args_env) {
         size_t len = strlen(dlb_args_env) + 1 + strlen(options) + 1;
-        char *new_dlb_args = malloc(sizeof(char)*len);
+        new_dlb_args = malloc(sizeof(char)*len);
         sprintf(new_dlb_args, "%s %s", dlb_args_env, options);
-        setenv("DLB_ARGS", new_dlb_args, 1);
-        free(new_dlb_args);
-    } else {
-        setenv("DLB_ARGS", options, 1);
     }
+
+    const char *dlb_args = new_dlb_args ? new_dlb_args : options;
+
+    /* Set / overwrite DLB_ARGS */
+    setenv("DLB_ARGS", dlb_args, 1);
 
     /* Process mask is [0] */
     cpu_set_t mask;
@@ -113,7 +115,7 @@ int main(int argc, char **argv) {
     new_environ[0] = malloc(var1len);
     snprintf(new_environ[0], var1len, "OMP_NUM_THREADS=%s", env1);
     // DLB_ARGS
-    const char *env2 = getenv("DLB_ARGS"); /* previously defined, update pointer */
+    const char *env2 = dlb_args;
     const size_t var2len = strlen(env2) + sizeof("DLB_ARGS=");
     new_environ[1] = malloc(var2len);
     snprintf(new_environ[1], var2len, "DLB_ARGS=%s", env2);
@@ -123,6 +125,8 @@ int main(int argc, char **argv) {
     free(new_environ[0]);
     free(new_environ[1]);
     free(new_environ);
+
+    free(new_dlb_args);
 
     return 0;
 }

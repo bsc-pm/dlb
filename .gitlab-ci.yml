@@ -37,7 +37,7 @@ coverage:
         make -j$(nproc)
       fi
   script:
-    - make check DLB_EXTRA_TESTS=1
+    - make -j$(nproc) check DLB_EXTRA_TESTS=1
     - gcovr -r .
   coverage: '/TOTAL.*\s+(\d+\%)/'
   cache:
