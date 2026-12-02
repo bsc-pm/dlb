@@ -68,6 +68,30 @@ AC_DEFUN([AX_CUDA],
         AX_VAR_POPVALUE([CPPFLAGS])
     ])
 
+    ### CUPTI STRING SHIM ###
+    AS_IF([test "x$with_cuda" != xno], [
+        AX_VAR_PUSHVALUE([CPPFLAGS], [$CPPFLAGS $user_cuda_inc_flags])
+
+        AC_CACHE_CHECK([whether CUPTI headers require the <string> workaround],
+            [ax_cv_cupti_needs_string_shim],
+            [AC_COMPILE_IFELSE(
+                [AC_LANG_SOURCE([[
+                    #include <cupti.h>
+                    #if CUPTI_API_VERSION < 24 || CUPTI_API_VERSION >= 130200
+                    #error cupti-version-ok-no-shim-needed
+                    #endif
+                ]])],
+            [ax_cv_cupti_needs_string_shim=yes],
+            [ax_cv_cupti_needs_string_shim=no])
+        ])
+
+        AX_VAR_POPVALUE([CPPFLAGS])
+
+        AS_IF([test "x$ax_cv_cupti_needs_string_shim" = "xyes"], [
+            CUDA_CPPFLAGS="-I\$(top_srcdir)/compat/cupti-string-shim $CUDA_CPPFLAGS"
+        ])
+    ])
+
     ### CUDA and CUPTI libraries ###
     AS_IF([test "x$with_cuda" != xno], [
         AX_VAR_PUSHVALUE([LIBS], [""])

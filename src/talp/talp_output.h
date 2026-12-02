@@ -64,6 +64,10 @@ typedef struct process_record_t {
 } process_record_t;
 
 
+void talp_output_record_gpu_counters(
+        double gpu_cycles_active, double gpu_cycles_elapsed, double gpu_instructions,
+        double gpu_frequency, double gpu_utilisation, double gpu_ipc_in_active);
+
 void talp_output_record_gpu_vendor(gpu_vendor_t vendor);
 
 void talp_output_print_monitoring_region(const dlb_monitor_t *monitor, talp_flags_t talp_flags);

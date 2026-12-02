@@ -25,6 +25,7 @@
 #include "support/mask_utils.h"
 #include "support/gpu_mask_utils.h"
 #include "talp/talp_gpu.h"
+#include "talp/talp_output.h"
 #ifdef MPI_LIB
 #include "mpi/mpi_core.h"
 #endif
@@ -112,6 +113,9 @@ typedef struct perf_metrics_hybrid_t {
     float gpu_load_balance;
     float gpu_communication_efficiency;
     float gpu_orchestration_efficiency;
+    double gpu_frequency;
+    double gpu_utilisation;
+    double gpu_ipc_in_active;
 } perf_metrics_hybrid_t;
 
 
@@ -211,6 +215,9 @@ static inline void perf_metrics__compute_hybrid_model_v2(
     int64_t gpu_useful_time           = base_metrics->gpu_useful_time;
     int64_t max_gpu_useful_time       = base_metrics->max_gpu_useful_time;
     int64_t max_gpu_active_time       = base_metrics->max_gpu_active_time;
+    double  gpu_cycles_active         = base_metrics->gpu_cycles_active;
+    double  gpu_cycles_elapsed        = base_metrics->gpu_cycles_elapsed;
+    double  gpu_instructions          = base_metrics->gpu_instructions;
 
     /* Active is the union of all times (CPU not disabled) */
     int64_t sum_active = useful_time + mpi_time + omp_load_imbalance_time +
@@ -237,6 +244,9 @@ static inline void perf_metrics__compute_hybrid_model_v2(
 
     /* All Device time */
     int64_t sum_device_time = elapsed_time * num_gpus;
+
+    /* Percentage of useful GPU */
+    double gpu_useful_ratio = (double)gpu_useful_time / sum_device_time;
 
     /* Compute output metrics */
     *metrics = (const perf_metrics_hybrid_t) {
@@ -265,6 +275,9 @@ static inline void perf_metrics__compute_hybrid_model_v2(
             : (float)max_gpu_useful_time / max_gpu_active_time,
         .gpu_orchestration_efficiency = sum_device_time == 0 ? 0
             : (float)max_gpu_active_time / elapsed_time,
+        .gpu_frequency = (gpu_cycles_elapsed * gpu_useful_ratio) / gpu_useful_time,
+        .gpu_utilisation = gpu_cycles_active / (gpu_cycles_elapsed * gpu_useful_ratio),
+        .gpu_ipc_in_active = gpu_instructions / gpu_cycles_active,
     };
 }
 
@@ -283,6 +296,9 @@ typedef struct node_reduction_t {
     uint64_t gpu_ids[MAX_NODE_GPUS];
     int64_t  gpu_useful[MAX_NODE_GPUS];
     int64_t  gpu_communication[MAX_NODE_GPUS];
+    double   gpu_cycles_active[MAX_NODE_GPUS];
+    double   gpu_cycles_elapsed[MAX_NODE_GPUS];
+    double   gpu_instructions[MAX_NODE_GPUS];
     int num_gpu_ids;
 } node_reduction_t;
 
@@ -310,6 +326,12 @@ static void merge_gpu_metrics(node_reduction_t *inout, const node_reduction_t *i
         inout->gpu_useful[idx]        = max_int64(inout->gpu_useful[idx], in->gpu_useful[i]);
         inout->gpu_communication[idx] = max_int64(
                 inout->gpu_communication[idx], in->gpu_communication[i]);
+        inout->gpu_cycles_active[idx] = max_double(
+                inout->gpu_cycles_active[idx], in->gpu_cycles_active[i]);
+        inout->gpu_cycles_elapsed[idx] = max_double(
+                inout->gpu_cycles_elapsed[idx], in->gpu_cycles_elapsed[i]);
+        inout->gpu_instructions[idx] = max_double(
+                inout->gpu_instructions[idx], in->gpu_instructions[i]);
     }
 }
 
@@ -359,6 +381,12 @@ static void reduce_pop_metrics_node_reduction(node_reduction_t *node_reduction,
         node_reduction_send.gpu_useful[num_gpus] = monitor_data->gpu_timers[gpu].useful;
         node_reduction_send.gpu_communication[num_gpus] =
             monitor_data->gpu_timers[gpu].communication;
+        node_reduction_send.gpu_cycles_active[num_gpus] =
+            monitor_data->gpu_counters[gpu].cycles_active;
+        node_reduction_send.gpu_cycles_elapsed[num_gpus] =
+            monitor_data->gpu_counters[gpu].cycles_elapsed;
+        node_reduction_send.gpu_instructions[num_gpus] =
+            monitor_data->gpu_counters[gpu].instructions;
 
         mask = gm_clear_lsb(mask);
         ++num_gpus;
@@ -372,7 +400,9 @@ static void reduce_pop_metrics_node_reduction(node_reduction_t *node_reduction,
     /* MPI struct type: node_reduction_t */
     MPI_Datatype mpi_node_reduction_type;
     {
-        int blocklengths[] = {1, 1, 1, 1, MAX_NODE_GPUS, MAX_NODE_GPUS, MAX_NODE_GPUS, 1};
+        int blocklengths[] = {1, 1, 1, 1,
+            MAX_NODE_GPUS, MAX_NODE_GPUS, MAX_NODE_GPUS,
+            MAX_NODE_GPUS, MAX_NODE_GPUS, MAX_NODE_GPUS, 1};
         MPI_Aint displacements[] = {
             offsetof(node_reduction_t, node_used),
             offsetof(node_reduction_t, cpus_node),
@@ -381,9 +411,13 @@ static void reduce_pop_metrics_node_reduction(node_reduction_t *node_reduction,
             offsetof(node_reduction_t, gpu_ids),
             offsetof(node_reduction_t, gpu_useful),
             offsetof(node_reduction_t, gpu_communication),
+            offsetof(node_reduction_t, gpu_cycles_active),
+            offsetof(node_reduction_t, gpu_cycles_elapsed),
+            offsetof(node_reduction_t, gpu_instructions),
             offsetof(node_reduction_t, num_gpu_ids)};
         MPI_Datatype types[] = {MPI_C_BOOL, MPI_INT, mpi_int64_type, mpi_int64_type,
-            mpi_uint64_type, mpi_int64_type, mpi_int64_type, MPI_INT};
+            mpi_uint64_type, mpi_int64_type, mpi_int64_type, MPI_DOUBLE, MPI_DOUBLE,
+            MPI_DOUBLE, MPI_INT};
 
         enum {count = sizeof(blocklengths) / sizeof(blocklengths[0])};
         static_ensure(sizeof(displacements)/sizeof(displacements[0]) == count,
@@ -396,7 +430,6 @@ static void reduce_pop_metrics_node_reduction(node_reduction_t *node_reduction,
         PMPI_Type_create_resized(tmp_type, 0, sizeof(node_reduction_t),
                 &mpi_node_reduction_type);
         PMPI_Type_commit(&mpi_node_reduction_type);
-
     }
 
     /* Define MPI operation (the GPUs array merging makes this op a non-commutative) */
@@ -444,6 +477,9 @@ static void mpi_reduction_fn(void *invec, void *inoutvec, int *len,
         /* Hardware Counters */
         inout[i].cycles                    += in[i].cycles;
         inout[i].instructions              += in[i].instructions;
+        inout[i].gpu_cycles_active         += in[i].gpu_cycles_active;
+        inout[i].gpu_cycles_elapsed        += in[i].gpu_cycles_elapsed;
+        inout[i].gpu_instructions          += in[i].gpu_instructions;
         /* Statistics */
         inout[i].num_measurements          += in[i].num_measurements;
         inout[i].num_mpi_calls             += in[i].num_mpi_calls;
@@ -504,11 +540,17 @@ static void reduce_pop_metrics_app_reduction(pop_base_metrics_t *base_metrics,
     int num_gpus = 0;
     int64_t gpu_useful_time = 0;
     int64_t gpu_communication_time = 0;
+    double gpu_cycles_active = 0;
+    double gpu_cycles_elapsed = 0;
+    double gpu_instructions = 0;
     if (_process_id == 0 && node_reduction->node_used) {
         num_gpus = node_reduction->num_gpu_ids;
         for (int i = 0; i < num_gpus; ++i) {
             gpu_useful_time += node_reduction->gpu_useful[i];
             gpu_communication_time += node_reduction->gpu_communication[i];
+            gpu_cycles_active += node_reduction->gpu_cycles_active[i];
+            gpu_cycles_elapsed += node_reduction->gpu_cycles_elapsed[i];
+            gpu_instructions += node_reduction->gpu_instructions[i];
         }
     }
 
@@ -525,6 +567,9 @@ static void reduce_pop_metrics_app_reduction(pop_base_metrics_t *base_metrics,
         /* Hardware Counters */
         .cycles                    = (double)monitor->cycles,
         .instructions              = (double)monitor->instructions,
+        .gpu_cycles_active         = gpu_cycles_active,
+        .gpu_cycles_elapsed        = gpu_cycles_elapsed,
+        .gpu_instructions          = gpu_instructions,
         /* Statistics */
         .num_measurements          = monitor->num_measurements,
         .num_mpi_calls             = monitor->num_mpi_calls,
@@ -651,6 +696,8 @@ void perf_metrics__local_monitor_into_base_metrics(pop_base_metrics_t *base_metr
     }
 #endif
 
+    const monitor_data_t *monitor_data = monitor->_data;
+
     *base_metrics = (const pop_base_metrics_t){
         .num_cpus                  = monitor->num_cpus,
         .num_available_cpus        = mu_get_system_count(),
@@ -661,6 +708,9 @@ void perf_metrics__local_monitor_into_base_metrics(pop_base_metrics_t *base_metr
         .num_gpus                  = monitor->num_gpus,
         .cycles                    = (double)monitor->cycles,
         .instructions              = (double)monitor->instructions,
+        .gpu_cycles_active         = monitor_data->gpu_cycles_active,
+        .gpu_cycles_elapsed        = monitor_data->gpu_cycles_elapsed,
+        .gpu_instructions          = monitor_data->gpu_instructions,
         .num_measurements          = monitor->num_measurements,
         .num_mpi_calls             = monitor->num_mpi_calls,
         .num_omp_parallels         = monitor->num_omp_parallels,
@@ -719,6 +769,9 @@ void perf_metrics__base_to_pop_metrics(const char *monitor_name,
         .num_gpus                        = base_metrics->num_gpus,
         .cycles                          = base_metrics->cycles,
         .instructions                    = base_metrics->instructions,
+        /* .gpu_cycles_active               = base_metrics->gpu_cycles_active, */
+        /* .gpu_cycles_elapsed              = base_metrics->gpu_cycles_elapsed, */
+        /* .gpu_instructions                = base_metrics->gpu_instructions, */
         .num_measurements                = base_metrics->num_measurements,
         .num_mpi_calls                   = base_metrics->num_mpi_calls,
         .num_omp_parallels               = base_metrics->num_omp_parallels,
@@ -760,6 +813,19 @@ void perf_metrics__base_to_pop_metrics(const char *monitor_name,
         .gpu_load_balance                = metrics.gpu_load_balance,
         .gpu_communication_efficiency    = metrics.gpu_communication_efficiency,
         .gpu_orchestration_efficiency    = metrics.gpu_orchestration_efficiency,
+        /* .gpu_frequency                   = metrics.gpu_frequency, */
+        /* .gpu_utilisation                 = metrics.gpu_utilisation, */
+        /* .gpu_ipc_in_active               = metrics.gpu_ipc_in_active, */
     };
     snprintf(pop_metrics->name, DLB_MONITOR_NAME_MAX, "%s", monitor_name);
+
+    /* FIXME: We don't want to polute the public structs yet, so for now we just
+     * record the metrics from here. */
+    talp_output_record_gpu_counters(
+            base_metrics->gpu_cycles_active,
+            base_metrics->gpu_cycles_elapsed,
+            base_metrics->gpu_instructions,
+            metrics.gpu_frequency,
+            metrics.gpu_utilisation,
+            metrics.gpu_ipc_in_active);
 }

@@ -386,20 +386,29 @@ static void update_regions_with_macrosample(talp_info_t *restrict talp_info,
             monitor->num_omp_tasks             += macrosample->stats.num_omp_tasks;
             monitor->num_gpu_runtime_calls     += macrosample->stats.num_gpu_runtime_calls;
 
-            /* GPU Timers */
+            /* GPU Timers and Counters */
             uint64_t mask = macrosample->gpu_mask;
             while (mask) {
                 int gpu = gm_ctz(mask);
 
                 /* Aggregated into monitor */
-                monitor->gpu_useful_time        += macrosample->gpu_timers[gpu].useful;
-                monitor->gpu_communication_time += macrosample->gpu_timers[gpu].communication;
+                monitor->gpu_useful_time         += macrosample->gpu_timers[gpu].useful;
+                monitor->gpu_communication_time  += macrosample->gpu_timers[gpu].communication;
+                monitor_data->gpu_cycles_active  += macrosample->gpu_counters[gpu].cycles_active;
+                monitor_data->gpu_cycles_elapsed += macrosample->gpu_counters[gpu].cycles_elapsed;
+                monitor_data->gpu_instructions   += macrosample->gpu_counters[gpu].instructions;
 
                 /* Also store the data decomposed by device in the private monitor
                  * data for use during the later MPI node reduction. */
                 monitor_data->gpu_timers[gpu].useful        += macrosample->gpu_timers[gpu].useful;
                 monitor_data->gpu_timers[gpu].communication +=
                     macrosample->gpu_timers[gpu].communication;
+                monitor_data->gpu_counters[gpu].cycles_active +=
+                    macrosample->gpu_counters[gpu].cycles_active;
+                monitor_data->gpu_counters[gpu].cycles_elapsed +=
+                    macrosample->gpu_counters[gpu].cycles_elapsed;
+                monitor_data->gpu_counters[gpu].instructions +=
+                    macrosample->gpu_counters[gpu].instructions;
 
                 mask = gm_clear_lsb(mask);
             }
@@ -427,7 +436,8 @@ int talp_aggregate_samples_to_regions(talp_info_t *talp_info) {
 
     if (talp_info->flags.have_gpu) {
         /* Collect GPU measuremnts up to this point and update macrosample */
-        talp_gpu_collect(macrosample.gpu_timers, MAX_LOCAL_GPUS, &macrosample.gpu_mask);
+        talp_gpu_collect(macrosample.gpu_timers, macrosample.gpu_counters,
+                MAX_LOCAL_GPUS, &macrosample.gpu_mask);
     }
 
     if (talp_info->flags.have_energy) {

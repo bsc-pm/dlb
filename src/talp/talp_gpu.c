@@ -179,9 +179,10 @@ void talp_gpu_exit_runtime(void) {
 
 
 // Called from core
-void talp_gpu_collect(gpu_timers_t *out, size_t capacity, uint64_t *out_mask) {
+void talp_gpu_collect(gpu_timers_t *timers_out, gpu_counters_t *counters_out,
+        size_t capacity, uint64_t *out_mask) {
 
     ensure(thread_is_main(), "Non-main thread collecting GPU measurements. Please report bug.");
 
-    gpu_backend_api->gpu.collect(out, capacity, out_mask);
+    gpu_backend_api->gpu.collect(timers_out, counters_out, capacity, out_mask);
 }

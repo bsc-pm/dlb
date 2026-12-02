@@ -87,6 +87,35 @@ static const char* make_header(const char *title) {
 
 
 /*********************************************************************************/
+/*    GPU counters (to be removed when added to public structs                   */
+/*********************************************************************************/
+
+typedef struct record_gpu_counters_t {
+    double gpu_cycles_active;
+    double gpu_cycles_elapsed;
+    double gpu_instructions;
+    double gpu_frequency;
+    double gpu_utilisation;
+    double gpu_ipc_in_active;
+} record_gpu_counters_t;
+
+static record_gpu_counters_t record_gpu_counters = {0};
+
+void talp_output_record_gpu_counters(
+        double gpu_cycles_active, double gpu_cycles_elapsed, double gpu_instructions,
+        double gpu_frequency, double gpu_utilisation, double gpu_ipc_in_active) {
+    record_gpu_counters = (record_gpu_counters_t){
+        .gpu_cycles_active  = gpu_cycles_active,
+        .gpu_cycles_elapsed = gpu_cycles_elapsed,
+        .gpu_instructions   = gpu_instructions,
+        .gpu_frequency      = gpu_frequency,
+        .gpu_utilisation    = gpu_utilisation,
+        .gpu_ipc_in_active  = gpu_ipc_in_active,
+    };
+}
+
+
+/*********************************************************************************/
 /*    GPU vendor                                                                 */
 /*********************************************************************************/
 
@@ -206,6 +235,14 @@ static void pop_metrics_print(void) {
 
             bool have_gpu_activity = record->num_gpu_runtime_calls > 0 ||
                 record->gpu_useful_time > 0;
+
+            bool have_gpu_counters = strcmp(record->name, "Global") == 0 &&
+                (record_gpu_counters.gpu_cycles_active  != 0 ||
+                 record_gpu_counters.gpu_cycles_elapsed != 0 ||
+                 record_gpu_counters.gpu_instructions   != 0 ||
+                 record_gpu_counters.gpu_frequency      != 0 ||
+                 record_gpu_counters.gpu_utilisation    != 0 ||
+                 record_gpu_counters.gpu_ipc_in_active  != 0);
 	
 	    bool have_node_energy = record->node_energy > 0;
 	    bool have_cpu_energy = record->cpu_energy > 0;
@@ -277,6 +314,20 @@ static void pop_metrics_print(void) {
                         record->gpu_communication_efficiency);
                 info("###  - Orchestration efficiency:              %1.2f",
                         record->gpu_orchestration_efficiency);
+            }
+            if (have_gpu_counters) {
+                info("### GPU cycles active:                        %1.2f",
+                        record_gpu_counters.gpu_cycles_active);
+                info("### GPU cycles elapsed:                       %1.2f",
+                        record_gpu_counters.gpu_cycles_elapsed);
+                info("### GPU instructions:                         %1.2f",
+                        record_gpu_counters.gpu_instructions);
+                info("### GPU frequency:                            %1.2f",
+                        record_gpu_counters.gpu_frequency);
+                info("### GPU utilisation:                          %1.2f",
+                        record_gpu_counters.gpu_utilisation);
+                info("### GPU IPC in active:                        %1.2f",
+                        record_gpu_counters.gpu_ipc_in_active);
             }
 	    if (have_energy_activity) {
 		info("### Energy metrics:");

@@ -76,29 +76,30 @@ int main(int argc, char *argv[]) {
 
     /* No records */
     uint64_t gpu_mask = 0;
-    gpu_timers_t measurements = {0};
-    talp_gpu_collect(&measurements, 1, &gpu_mask);
-    assert( measurements.useful == 0 );
-    assert( measurements.communication == 0 );
+    gpu_timers_t gpu_timers = {0};
+    gpu_counters_t gpu_counters = {0};
+    talp_gpu_collect(&gpu_timers, &gpu_counters, 1, &gpu_mask);
+    assert( gpu_timers.useful == 0 );
+    assert( gpu_timers.communication == 0 );
     assert( gm_count(gpu_mask) == 0 );
 
     /* Call kernel */
     gpu_mask = 0;
-    measurements = (gpu_timers_t){0};
+    gpu_timers = (gpu_timers_t){0};
     cupti_stub_call_kernel();
-    talp_gpu_collect(&measurements, 1, &gpu_mask);
-    assert( measurements.useful == 1 );
-    assert( measurements.communication == 0 );
+    talp_gpu_collect(&gpu_timers, &gpu_counters, 1, &gpu_mask);
+    assert( gpu_timers.useful == 1 );
+    assert( gpu_timers.communication == 0 );
     assert( gm_count(gpu_mask) == 1 );
 
     /* Call memory op */
     gpu_mask = 0;
-    measurements = (gpu_timers_t){0};
+    gpu_timers = (gpu_timers_t){0};
     cupti_stub_call_memory_op();
     cupti_stub_call_memory_op();
-    talp_gpu_collect(&measurements, 1, &gpu_mask);
-    assert( measurements.useful == 0 );
-    assert( measurements.communication == 2 );
+    talp_gpu_collect(&gpu_timers, &gpu_counters, 1, &gpu_mask);
+    assert( gpu_timers.useful == 0 );
+    assert( gpu_timers.communication == 2 );
     assert( gm_count(gpu_mask) == 1 );
 
     talp_gpu_finalize();

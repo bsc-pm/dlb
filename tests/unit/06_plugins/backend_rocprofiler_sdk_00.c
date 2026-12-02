@@ -120,8 +120,9 @@ int main(int argc, char *argv[]) {
     rocprof_stub_call_kernel();
     rocprof_stub_call_memory_op();
     gpu_timers_t gpu_timers = {0};
+    gpu_counters_t gpu_counters = {0};
     uint64_t gpu_mask = 0;
-    gpu_backend->gpu.collect(&gpu_timers, 1, &gpu_mask);
+    gpu_backend->gpu.collect(&gpu_timers, &gpu_counters, 1, &gpu_mask);
     assert( gpu_timers.useful == 2 );
     assert( gpu_timers.communication == 1 );
     assert( gm_count(gpu_mask) == 1 && gm_isset(0, gpu_mask) );

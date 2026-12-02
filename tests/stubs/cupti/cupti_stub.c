@@ -19,6 +19,10 @@
 
 #include "cuda_runtime.h"
 #include "cupti.h"
+#include "cupti_profiler_host.h"
+#include "cupti_profiler_target.h"
+#include "cupti_range_profiler.h"
+#include "cupti_target.h"
 
 #include <stdbool.h>
 #include <string.h>
@@ -213,8 +217,101 @@ CUptiResult cuptiActivityRegisterCallbacks(
     return CUPTI_SUCCESS;
 }
 
+CUptiResult cuptiEnableCallback(
+        uint32_t enable,
+        CUpti_SubscriberHandle subscriber,
+        CUpti_CallbackDomain domain,
+        CUpti_CallbackId cbid) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiGetDeviceId(CUcontext context, uint32_t *deviceId) {
+
+    return CUPTI_SUCCESS;
+}
+
 CUptiResult cuptiGetResultString(CUptiResult result, const char **str) {
     *str = "CUPTI stub";
+    return CUPTI_SUCCESS;
+}
+
+/* CUPTI RangeProfiler functions */
+CUptiResult cuptiDeviceGetChipName(CUpti_Device_GetChipName_Params *pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiProfilerHostInitialize(CUpti_Profiler_Host_Initialize_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiProfilerHostDeinitialize(CUpti_Profiler_Host_Deinitialize_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiProfilerHostEvaluateToGpuValues(
+        CUpti_Profiler_Host_EvaluateToGpuValues_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiProfilerHostConfigAddMetrics(
+        CUpti_Profiler_Host_ConfigAddMetrics_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiProfilerHostGetConfigImageSize(
+        CUpti_Profiler_Host_GetConfigImageSize_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiProfilerHostGetConfigImage(
+        CUpti_Profiler_Host_GetConfigImage_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiProfilerHostGetNumOfPasses(
+        CUpti_Profiler_Host_GetNumOfPasses_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiRangeProfilerSetConfig(CUpti_RangeProfiler_SetConfig_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiRangeProfilerEnable(CUpti_RangeProfiler_Enable_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiRangeProfilerDisable(CUpti_RangeProfiler_Disable_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiRangeProfilerStart(CUpti_RangeProfiler_Start_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiRangeProfilerStop(CUpti_RangeProfiler_Stop_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiRangeProfilerPushRange(CUpti_RangeProfiler_PushRange_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiRangeProfilerPopRange(CUpti_RangeProfiler_PopRange_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiRangeProfilerDecodeData(CUpti_RangeProfiler_DecodeData_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiRangeProfilerGetCounterDataSize(
+        CUpti_RangeProfiler_GetCounterDataSize_Params* pParams) {
+    return CUPTI_SUCCESS;
+}
+
+CUptiResult cuptiRangeProfilerCounterDataImageInitialize(
+        CUpti_RangeProfiler_CounterDataImage_Initialize_Params* pParams) {
     return CUPTI_SUCCESS;
 }
 
