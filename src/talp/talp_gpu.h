@@ -25,6 +25,7 @@
 
 typedef struct SubProcessDescriptor subprocess_descriptor_t;
 typedef struct gpu_timers_t gpu_timers_t;
+typedef struct gpu_counters_t gpu_counters_t;
 typedef struct gpu_device_entry_t gpu_device_entry_t;
 
 int  talp_gpu_init(const subprocess_descriptor_t *spd);
@@ -32,6 +33,7 @@ void talp_gpu_finalize(void);
 uint64_t talp_gpu_local_to_unique_id(uint32_t local_id);
 void talp_gpu_enter_runtime(void);
 void talp_gpu_exit_runtime(void);
-void talp_gpu_collect(gpu_timers_t *out, size_t capacity, uint64_t *out_mask);
+void talp_gpu_collect(gpu_timers_t *timers_out, gpu_counters_t *counters_out,
+        size_t capacity, uint64_t *out_mask);
 
 #endif /* TALP_GPU_H */

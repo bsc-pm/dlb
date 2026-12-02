@@ -826,6 +826,9 @@ if CUPTI_PLUGIN
 CUPTI_SRCS = \
 	src/talp/backends/backend_utils.h     \
 	src/talp/backends/cupti.c             \
+	src/talp/backends/cupti_common.h      \
+	src/talp/backends/cupti_range.c       \
+	src/talp/backends/cupti_range.h       \
 	src/talp/backends/dlb_openacc_abi.h   \
 	src/talp/backends/gpu_record_utils.c  \
 	src/talp/backends/gpu_record_utils.h  \

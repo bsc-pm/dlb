@@ -1,0 +1,8 @@
+/* -*- c -*- vim: set ft=c: */
+
+/* CUDA < 13.2 cupti_profiler_host.h erroneously includes <string> despite
+ * being a pure C header (see NVIDIA forum thread
+ * https://forums.developer.nvidia.com/t/include-string-in-cupti-profiler-host-h/346603).
+ *
+ * We shadow that header with this empty stub via -Icompat/cupti-string-shim,
+ * applied only to the CUPTI backend targets. */

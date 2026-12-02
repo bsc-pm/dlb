@@ -110,15 +110,16 @@ typedef struct DLB_ALIGN_CACHE talp_sample_t {
  * or a subset of, threads. It is only constructed when samples are aggregated.
  * The macrosample is then used to update all started monitoring regions. */
 typedef struct talp_macrosample_t {
-    macro_timers_t 		timers;
-    hw_counters_t  		counters;
-    event_stats_t  		stats;
-    cpu_set_t      		cpu_mask;
-    int            		num_samples;
-    uint64_t       		gpu_mask;
-    gpu_timers_t   		gpu_timers[MAX_LOCAL_GPUS];
-    energy_readings_t		energy;         
-    int64_t			energy_interval_ns; 
+    macro_timers_t    timers;
+    hw_counters_t     counters;
+    event_stats_t     stats;
+    cpu_set_t         cpu_mask;
+    int               num_samples;
+    uint64_t          gpu_mask;
+    gpu_timers_t      gpu_timers[MAX_LOCAL_GPUS];
+    gpu_counters_t    gpu_counters[MAX_LOCAL_GPUS];
+    energy_readings_t energy;
+    int64_t           energy_interval_ns;
 } talp_macrosample_t;
 
 
@@ -166,9 +167,14 @@ typedef struct monitor_data_t {
         bool internal:1;                    /* internal regions are not reported */
         bool enabled:1;
     } flags;
-    cpu_set_t    cpu_mask;                  /* CPUs this region has been observed on */
-    uint64_t     gpu_mask;                  /* GPUs this region has been observed on */
-    gpu_timers_t gpu_timers[MAX_LOCAL_GPUS];
+    cpu_set_t      cpu_mask;                /* CPUs this region has been observed on */
+    uint64_t       gpu_mask;                /* GPUs this region has been observed on */
+    gpu_timers_t   gpu_timers[MAX_LOCAL_GPUS];
+    gpu_counters_t gpu_counters[MAX_LOCAL_GPUS];
+    /* Temporary private fields until deciding the API */
+    double        gpu_cycles_active;
+    double        gpu_cycles_elapsed;
+    double        gpu_instructions;
 } monitor_data_t;
 
 
@@ -177,7 +183,7 @@ typedef struct monitor_data_t {
 /*********************************************************************************/
 
 /* Internal struct to contain everything that's needed to actually construct a
- * dlb_pop_metrics_t. Everything in here is coming directly from measurement,
+ * pop_base_metrics_t. Everything in here is coming directly from measurement,
  * or computed in an MPI reduction. */
 #define FOR_POP_BASE_METRICS_FIELDS(DO) \
     /* Resources */                                             \
@@ -191,6 +197,9 @@ typedef struct monitor_data_t {
     /* Hardware counters */                                     \
     DO(cycles,                      double,     MPI_DOUBLE)     \
     DO(instructions,                double,     MPI_DOUBLE)     \
+    DO(gpu_cycles_active,           double,     MPI_DOUBLE)     \
+    DO(gpu_cycles_elapsed,          double,     MPI_DOUBLE)     \
+    DO(gpu_instructions,            double,     MPI_DOUBLE)     \
     /* Statistics */                                            \
     DO(num_measurements,            int64_t,    mpi_int64_type) \
     DO(num_mpi_calls,               int64_t,    mpi_int64_type) \

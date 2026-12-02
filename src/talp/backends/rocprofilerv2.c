@@ -261,7 +261,10 @@ static void buffer_callback(const rocprofiler_record_header_t* begin,
 
 /* --- Plugin functions -------------------------------------------------------- */
 
-static int rocprofilerv2_backend_collect(gpu_timers_t *out, size_t capacity, uint64_t *out_mask) {
+static int rocprofilerv2_backend_collect(gpu_timers_t *timers_out,
+        gpu_counters_t *counters_out, size_t capacity, uint64_t *out_mask) {
+
+    (void)counters_out;
 
     /* Flush buffer */
     if (rocprofilerv2_plugin_started) {
@@ -290,11 +293,11 @@ static int rocprofilerv2_backend_collect(gpu_timers_t *out, size_t capacity, uin
 
         /* Compute kernel records duration */
         gpu_record_flatten(&kernel_buffer);
-        out[0].useful = gpu_record_get_duration(&kernel_buffer);
+        timers_out[0].useful = gpu_record_get_duration(&kernel_buffer);
 
         /* Compute memory records duration */
         gpu_record_flatten(&memory_buffer);
-        out[0].communication = gpu_record_get_memory_exclusive_duration(
+        timers_out[0].communication = gpu_record_get_memory_exclusive_duration(
                 &memory_buffer, &kernel_buffer);
 
         /* Clear buffers */

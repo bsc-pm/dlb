@@ -63,8 +63,8 @@ def emit_check_offsets(struct_name, struct_var, fields):
         out.extend([
             f"    c_offset_{field} = offset_{struct_name}_{field}()",
             f"    loc_{field} = transfer(c_loc({struct_var} % {field}), loc_{field}) - transfer(base, loc_{field})",
-            f"    print *, 'Offset FIELD: C = ', c_offset_{field}, ', Fortran = ', loc_{field}",
-            f"    if (c_offset_{field} /= loc_{field}) error stop 'Mismatch: FIELD offset'",
+            f"    print '(A, I0, A, I0)', 'Offset {field}: C = ', c_offset_{field}, ', Fortran = ', loc_{field}",
+            f"    if (c_offset_{field} /= loc_{field}) error stop 'Mismatch: {field} offset'",
             "",
             ])
 

@@ -75,11 +75,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CUPTI_API_VERSION 21
+/* CUDA Toolkit 12.6 */
+#define CUPTI_API_VERSION 24
 
 typedef enum {
     CUPTI_SUCCESS = 0,
-    CUPTI_ERROR_MAX_LIMIT_REACHED,
+    CUPTI_ERROR_MAX_LIMIT_REACHED = 12,
+    CUPTI_ERROR_HARDWARE_BUSY = 26,
 } CUptiResult;
 
 typedef enum {
@@ -96,7 +98,14 @@ typedef enum {
     CUPTI_CB_DOMAIN_INVALID           = 0,
     CUPTI_CB_DOMAIN_DRIVER_API        = 1,
     CUPTI_CB_DOMAIN_RUNTIME_API       = 2,
+    CUPTI_CB_DOMAIN_RESOURCE          = 3,
 } CUpti_CallbackDomain;
+
+typedef enum {
+    CUPTI_CBID_RESOURCE_INVALID                  = 0,
+    CUPTI_CBID_RESOURCE_CONTEXT_CREATED          = 1,
+    CUPTI_CBID_RESOURCE_CONTEXT_DESTROY_STARTING = 2,
+} CUpti_CallbackIdResource;
 
 typedef enum {
     CUPTI_API_ENTER                 = 0,
@@ -108,14 +117,16 @@ typedef struct CUpti_SubscriberHandle {
     char _unused;
 } CUpti_SubscriberHandle;
 
-typedef struct CUctx_st {
-    char _unused;
-} CUcontext;
+typedef struct CUctx_st *CUcontext;
 
 typedef struct {
     CUpti_ApiCallbackSite callbackSite;
     const char *functionName;
 } CUpti_CallbackData;
+
+typedef struct {
+    CUcontext context;
+} CUpti_ResourceData;
 
 typedef uint32_t CUpti_CallbackId;
 
@@ -182,6 +193,12 @@ CUptiResult cuptiActivityFlushAll(uint32_t flag);
 CUptiResult cuptiActivityRegisterCallbacks(
         CUpti_BuffersCallbackRequestFunc  funcBufferRequested,
         CUpti_BuffersCallbackCompleteFunc funcBufferCompleted);
+CUptiResult cuptiEnableCallback(
+        uint32_t enable,
+        CUpti_SubscriberHandle subscriber,
+        CUpti_CallbackDomain domain,
+        CUpti_CallbackId cbid);
+CUptiResult cuptiGetDeviceId(CUcontext context, uint32_t *deviceId);
 CUptiResult cuptiGetResultString(CUptiResult result, const char **str);
 
 #endif /* CUPTI_H */

@@ -313,7 +313,10 @@ void async_events_callback(
 
 /* --- Plugin functions -------------------------------------------------------- */
 
-static int rocprofiler_sdk_backend_collect(gpu_timers_t *out, size_t capacity, uint64_t *out_mask) {
+static int rocprofiler_sdk_backend_collect(gpu_timers_t *timers_out,
+        gpu_counters_t *counters_out, size_t capacity, uint64_t *out_mask) {
+
+    (void)counters_out;
 
     /* Flush buffer */
     if (rocprofiler_sdk_plugin_started) {
@@ -342,11 +345,11 @@ static int rocprofiler_sdk_backend_collect(gpu_timers_t *out, size_t capacity, u
 
             /* Compute kernel records duration */
             gpu_record_flatten(&kernel_buffer[id]);
-            out[id].useful = gpu_record_get_duration(&kernel_buffer[id]);
+            timers_out[id].useful = gpu_record_get_duration(&kernel_buffer[id]);
 
             /* Compute memory records duration */
             gpu_record_flatten(&memory_buffer[id]);
-            out[id].communication = gpu_record_get_memory_exclusive_duration(
+            timers_out[id].communication = gpu_record_get_memory_exclusive_duration(
                     &memory_buffer[id], &kernel_buffer[id]);
 
             /* Clear buffers */

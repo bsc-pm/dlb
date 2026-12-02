@@ -46,6 +46,12 @@ typedef struct gpu_timers_t {
     int64_t communication;
 } gpu_timers_t;
 
+typedef struct gpu_counters_t {
+    double cycles_active;
+    double cycles_elapsed;
+    double instructions;
+} gpu_counters_t;
+
 typedef struct hw_counters_t {
     int64_t cycles;
     int64_t instructions;
@@ -93,7 +99,8 @@ typedef struct {
     int (*finalize)(void);
 
     struct {
-        int (*collect)(gpu_timers_t *out, size_t capacity, uint64_t *out_mask);
+        int (*collect)(gpu_timers_t *timers_out, gpu_counters_t *counters_out,
+                size_t capacity, uint64_t *out_mask);
         int (*get_devices)(gpu_device_entry_t *out, size_t capacity, size_t *out_count);
         int (*get_uuids)(char *buffer, size_t buffer_size, bool full_uuid);
     } gpu;

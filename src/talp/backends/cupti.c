@@ -24,6 +24,8 @@
 #include "support/dlb_common.h"
 #include "talp/backend.h"
 #include "talp/backends/backend_utils.h"
+#include "talp/backends/cupti_common.h"
+#include "talp/backends/cupti_range.h"
 #include "talp/backends/gpu_record_utils.h"
 #include "talp/backends/openacc_hooks.h"
 
@@ -44,34 +46,6 @@ static const core_api_t *dlb_core_api = NULL;
 /*  CUDA profiling                                                               */
 /*********************************************************************************/
 
-
-#define CHECK_CUPTI(call)                                                       \
-    do {                                                                        \
-        CUptiResult _status = (call);                                           \
-        if (_status != CUPTI_SUCCESS) {                                         \
-            const char *_error_string;                                          \
-            cuptiGetResultString(_status, &_error_string);                      \
-            PLUGIN_ERROR(                                                       \
-                    "%s:%d: Function %s failed with error (%d): %s.\n",         \
-                    __FILE__, __LINE__, #call, _status, _error_string);         \
-                                                                                \
-            return DLB_BACKEND_ERROR;                                           \
-        }                                                                       \
-  } while (0)
-
-#define CHECK_WARN_CUPTI(call)                                                  \
-    do {                                                                        \
-        CUptiResult _status = (call);                                           \
-        if (_status != CUPTI_SUCCESS) {                                         \
-            const char *_error_string;                                          \
-            cuptiGetResultString(_status, &_error_string);                      \
-            PLUGIN_WARNING(                                                     \
-                    "%s:%d: Function %s failed with error (%d): %s.\n",         \
-                    __FILE__, __LINE__, #call, _status, _error_string);         \
-        }                                                                       \
-    } while (0)
-
-
 /* --- CUPTI state ------------------------------------------------------------- */
 
 static bool cupti_plugin_initialized = false;
@@ -88,18 +62,33 @@ static void GetEventValueCallback(
     void *pUserData,
     CUpti_CallbackDomain domain,
     CUpti_CallbackId callbackId,
-    const CUpti_CallbackData *pCallbackInfo)
+    void *pCallbackData)
 {
+    /* CUDA API Runtime calls */
     if (domain == tracing_domain) {
+        const CUpti_CallbackData *pCallbackInfo = (CUpti_CallbackData *)pCallbackData;
         if (pCallbackInfo->callbackSite == CUPTI_API_ENTER) {
             PLUGIN_PRINT(" >> %s\n", pCallbackInfo->functionName);
             dlb_core_api->gpu.enter_runtime();
         }
-        if (pCallbackInfo->callbackSite == CUPTI_API_EXIT) {
+        else if (pCallbackInfo->callbackSite == CUPTI_API_EXIT) {
             PLUGIN_PRINT(" << %s\n", pCallbackInfo->functionName);
             dlb_core_api->gpu.exit_runtime();
         }
     }
+
+#ifdef HAVE_CUPTI_RANGE_PROFILER_API
+    /* Callbacks for ctx creation and destruction. Needed for Range Profiling API. */
+    else if (domain == CUPTI_CB_DOMAIN_RESOURCE) {
+        const CUpti_ResourceData *pResourceData = (CUpti_ResourceData *)pCallbackData;
+        if (callbackId == CUPTI_CBID_RESOURCE_CONTEXT_CREATED) {
+            range_profiler_ctx_created(pResourceData->context);
+        }
+        else if (callbackId == CUPTI_CBID_RESOURCE_CONTEXT_DESTROY_STARTING) {
+            range_profiler_ctx_destroying(pResourceData->context);
+        }
+    }
+#endif
 }
 
 
@@ -489,6 +478,9 @@ static void bufferRequested(uint8_t **buffer, size_t *size, size_t *maxNumRecord
 static void bufferCompleted(
     CUcontext ctx, uint32_t streamId, uint8_t *buffer, size_t size, size_t valid_size)
 {
+    (void)ctx;
+    (void)streamId;
+
     pthread_mutex_lock(&buffer_mutex);
 
     for (int i = 0; i < NUM_BUFFERS; ++i) {
@@ -512,7 +504,8 @@ static void bufferCompleted(
 
 /* --- Plugin functions  ------------------------------------------------------- */
 
-static int cupti_backend_collect(gpu_timers_t *out, size_t capacity, uint64_t *out_mask) {
+static int cupti_backend_collect(gpu_timers_t *timers_out, gpu_counters_t *counters_out,
+        size_t capacity, uint64_t *out_mask) {
 
     /* Once buffers are processed, we need to update the new safe timestamp but we
      * capture it here to not loose records that happen between flushing and processing */
@@ -549,11 +542,11 @@ static int cupti_backend_collect(gpu_timers_t *out, size_t capacity, uint64_t *o
 
             /* Compute kernel records duration */
             gpu_record_flatten(&kernel_buffer[id]);
-            out[id].useful = gpu_record_get_duration(&kernel_buffer[id]);
+            timers_out[id].useful = gpu_record_get_duration(&kernel_buffer[id]);
 
             /* Compute memory records duration */
             gpu_record_flatten(&memory_buffer[id]);
-            out[id].communication = gpu_record_get_memory_exclusive_duration(
+            timers_out[id].communication = gpu_record_get_memory_exclusive_duration(
                     &memory_buffer[id], &kernel_buffer[id]);
 
             /* Clear buffers */
@@ -562,6 +555,8 @@ static int cupti_backend_collect(gpu_timers_t *out, size_t capacity, uint64_t *o
         }
 
         pthread_mutex_unlock(&records_mutex);
+
+        range_profiler_collect_counters(counters_out, capacity);
     }
 
     return DLB_BACKEND_SUCCESS;
@@ -638,6 +633,21 @@ static int cupti_backend_start(void) {
 
     CHECK_CUPTI(cuptiActivityRegisterCallbacks(bufferRequested, bufferCompleted));
 
+#ifdef HAVE_CUPTI_RANGE_PROFILER_API
+    // FIXME: maybe check DLB_ARGS via core_api?
+    const char *enable_gpu_counters = getenv("DLB_ENABLE_GPU_COUNTERS");
+    if (enable_gpu_counters != NULL && enable_gpu_counters[0] == '1') {
+        /* Enable module */
+        range_profiler_init();
+
+        /* Callbacks for Range Profiling ctx profiling */
+        CHECK_CUPTI(cuptiEnableCallback(1, subscriber, CUPTI_CB_DOMAIN_RESOURCE,
+                    CUPTI_CBID_RESOURCE_CONTEXT_CREATED));
+        CHECK_CUPTI(cuptiEnableCallback(1, subscriber, CUPTI_CB_DOMAIN_RESOURCE,
+                    CUPTI_CBID_RESOURCE_CONTEXT_DESTROY_STARTING));
+    }
+#endif
+
     /* Start OpenACC profiling if found */
     openacc_hooks_set_core_api(dlb_core_api);
     openacc_hooks_try_init();
@@ -650,6 +660,9 @@ static int cupti_backend_start(void) {
 static int cupti_backend_stop(void) {
 
     if (!cupti_plugin_started) return DLB_BACKEND_SUCCESS;
+
+    /* Stop range profiling API */
+    range_profiler_finalize();
 
     /* Stop measurements */
     CHECK_CUPTI(cuptiUnsubscribe(subscriber));
