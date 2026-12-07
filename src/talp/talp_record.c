@@ -22,6 +22,7 @@
 #include "LB_comm/shmem_talp.h"
 #include "LB_core/node_barrier.h"
 #include "LB_core/spd.h"
+#include "apis/dlb_errors.h"
 #include "apis/dlb_talp.h"
 #include "support/debug.h"
 #include "support/mask_utils.h"
@@ -31,6 +32,7 @@
 #include "talp/talp_output.h"
 #include "talp/talp_types.h"
 #ifdef MPI_LIB
+#include "mpi/mpi_comm.h"
 #include "mpi/mpi_core.h"
 #endif
 
@@ -94,7 +96,8 @@ void talp_record_monitor(const subprocess_descriptor_t *spd,
             perf_metrics__local_monitor_into_base_metrics(&base_metrics, monitor, talp_info->flags);
 
             dlb_pop_metrics_t pop_metrics;
-            perf_metrics__base_to_pop_metrics(monitor->name, &base_metrics, &pop_metrics);
+            perf_metrics__base_to_pop_metrics(monitor->name, &base_metrics, &pop_metrics,
+                    spd->options.talp_model);
             talp_output_record_pop_metrics(&pop_metrics);
 
             if (monitor == talp_info->monitor) {
@@ -226,7 +229,7 @@ void talp_record_node_summary(const subprocess_descriptor_t *spd) {
         }
         PMPI_Gather(node_summary, 1, mpi_node_record_type,
                 recvbuf, 1, mpi_node_record_type,
-                0, getInterNodeComm());
+                0, mpi_comm__get_internode());
 
         /* Free send buffer and MPI Datatypes */
         free(node_summary);
@@ -354,7 +357,7 @@ void talp_record_process_summary(const subprocess_descriptor_t *spd,
     }
     PMPI_Gather(&process_record_send, 1, mpi_process_record_type,
             recvbuf, 1, mpi_process_record_type,
-            0, getWorldComm());
+            0, mpi_comm__get_world());
 
     /* Add records */
     if (_mpi_rank == 0) {
@@ -388,7 +391,12 @@ void talp_record_pop_summary(const subprocess_descriptor_t *spd,
 
     /* Reduce monitor among all MPI ranks into MPI rank 0 */
     pop_base_metrics_t base_metrics;
-    perf_metrics__reduce_monitor_into_base_metrics(&base_metrics, monitor, false);
+    int error = perf_metrics__reduce_monitor_into_base_metrics(
+            &base_metrics, monitor, false, MPI_COMM_NULL);
+
+    if (error != DLB_SUCCESS) {
+        return;
+    }
 
     if (_mpi_rank == 0) {
         if (base_metrics.elapsed_time > 0) {
@@ -403,7 +411,8 @@ void talp_record_pop_summary(const subprocess_descriptor_t *spd,
 
             /* Construct pop_metrics out of base metrics */
             dlb_pop_metrics_t pop_metrics;
-            perf_metrics__base_to_pop_metrics(monitor->name, &base_metrics, &pop_metrics);
+            perf_metrics__base_to_pop_metrics(monitor->name, &base_metrics, &pop_metrics,
+                    spd->options.talp_model);
 
             /* Record */
             verbose(VB_TALP, "TALP summary: recording region %s", monitor->name);

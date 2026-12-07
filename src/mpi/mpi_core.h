@@ -22,8 +22,9 @@
 
 #include "mpi/mpi_calls_coded.h"
 
-#include <unistd.h>
 #include <mpi.h>
+#include <stdbool.h>
+#include <unistd.h>
 
 extern int _mpi_rank;         /* MPI rank */
 extern int _mpi_size;         /* MPI size */
@@ -34,12 +35,10 @@ extern int _mpis_per_node;    /* Numer of MPI processes per node */
 
 void before_mpi(mpi_call_t mpi_call);
 void after_mpi(mpi_call_t mpi_call);
-int  is_mpi_ready(void);
 void mpi_core_finalize(void);
-void mpi_core_reset_after_fork(void);
-MPI_Comm getWorldComm(void);
-MPI_Comm getNodeComm(void);
-MPI_Comm getInterNodeComm(void);
+void mpi_core__atfork_prepare(void);
+void mpi_core__atfork_parent(void);
+void mpi_core__atfork_child(void);
 MPI_Datatype get_mpi_int64_type(void);
 MPI_Datatype get_mpi_uint64_type(void);
 

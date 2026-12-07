@@ -19,7 +19,7 @@
 
 #include "talp/perf_metrics.h"
 
-#include "LB_core/spd.h"
+#include "apis/dlb_errors.h"
 #include "apis/dlb_talp.h"
 #include "support/debug.h"
 #include "support/mask_utils.h"
@@ -27,6 +27,7 @@
 #include "talp/talp_gpu.h"
 #include "talp/talp_output.h"
 #ifdef MPI_LIB
+#include "mpi/mpi_comm.h"
 #include "mpi/mpi_core.h"
 #endif
 
@@ -356,7 +357,7 @@ static void mpi_node_reduction_fn(void *invec, void *inoutvec, int *len,
 
 /* Function to perform the reduction at node level */
 static void reduce_pop_metrics_node_reduction(node_reduction_t *node_reduction,
-        const dlb_monitor_t *monitor) {
+        const dlb_monitor_t *monitor, MPI_Comm node_comm) {
 
     node_reduction_t node_reduction_send = {
         .node_used = monitor->num_measurements > 0,
@@ -439,7 +440,7 @@ static void reduce_pop_metrics_node_reduction(node_reduction_t *node_reduction,
     /* MPI reduction */
     PMPI_Reduce(&node_reduction_send, node_reduction, 1,
             mpi_node_reduction_type, node_reduction_op,
-            0, getNodeComm());
+            0, node_comm);
 
     /* Check that we have not summed more CPUs that the node count */
     int system_count = mu_get_system_count();
@@ -526,7 +527,7 @@ static void mpi_reduction_fn(void *invec, void *inoutvec, int *len,
 /* Function to perform the reduction at application level */
 static void reduce_pop_metrics_app_reduction(pop_base_metrics_t *base_metrics,
         const node_reduction_t *node_reduction, const dlb_monitor_t *monitor,
-        bool all_to_all) {
+        bool all_to_all, MPI_Comm app_comm) {
 
     double min_mpi_normd_proc = monitor->num_cpus == 0 ? 0.0
         : (double)(monitor->mpi_time + monitor->mpi_worker_idle_time) / monitor->num_cpus;
@@ -646,11 +647,11 @@ static void reduce_pop_metrics_app_reduction(pop_base_metrics_t *base_metrics,
     if (!all_to_all) {
         PMPI_Reduce(&app_reduction_send, base_metrics, 1,
                 mpi_app_reduction_type, app_reduction_op,
-                0, getWorldComm());
+                0, app_comm);
     } else {
         PMPI_Allreduce(&app_reduction_send, base_metrics, 1,
                 mpi_app_reduction_type, app_reduction_op,
-                getWorldComm());
+                app_comm);
     }
 
     /* Free MPI types */
@@ -664,18 +665,52 @@ static void reduce_pop_metrics_app_reduction(pop_base_metrics_t *base_metrics,
 
 #if MPI_LIB
 /* Construct a base metrics struct out of a monitor reduced via MPI */
-void perf_metrics__reduce_monitor_into_base_metrics(pop_base_metrics_t *base_metrics,
-        const dlb_monitor_t *monitor, bool all_to_all) {
+int perf_metrics__reduce_monitor_into_base_metrics(pop_base_metrics_t *base_metrics,
+        const dlb_monitor_t *monitor, bool all_to_all, MPI_Comm comm) {
+
+    MPI_Comm app_comm = MPI_COMM_NULL;
+    MPI_Comm node_comm = MPI_COMM_NULL;
+
+    /* world-model */
+    if (comm == MPI_COMM_NULL) {
+        if (mpi_comm__is_world_ready()) {
+            app_comm = mpi_comm__get_world();
+            node_comm = mpi_comm__get_node();
+        }
+    }
+
+    /* user-provided communicator */
+    comm_topology_t topology;
+    bool topology_created = false;
+    if (comm != MPI_COMM_NULL) {
+        int err = mpi_comm__topology_create(comm, &topology);
+        if (err == MPI_SUCCESS) {
+            topology_created = true;
+            app_comm = topology.app_comm;
+            node_comm = topology.node_comm;
+        }
+    }
+
+    if (app_comm == MPI_COMM_NULL || node_comm == MPI_COMM_NULL) {
+        warning("Invalid communicators in TALP reduction.");
+        return DLB_ERR_NOCOMP;
+    }
 
     /* First, reduce some values among processes in the node,
      * needed to compute pop metrics */
     node_reduction_t node_reduction = {0};
-    reduce_pop_metrics_node_reduction(&node_reduction, monitor);
+    reduce_pop_metrics_node_reduction(&node_reduction, monitor, node_comm);
 
     /* With the node reduction, reduce again among all process */
     *base_metrics = (pop_base_metrics_t){0};
     reduce_pop_metrics_app_reduction(base_metrics, &node_reduction,
-            monitor, all_to_all);
+            monitor, all_to_all, app_comm);
+
+    if (topology_created) {
+        mpi_comm__topology_free(&topology);
+    }
+
+    return DLB_SUCCESS;
 }
 #endif
 
@@ -742,14 +777,15 @@ void perf_metrics__local_monitor_into_base_metrics(pop_base_metrics_t *base_metr
 
 /* Compute POP metrics out of a base metrics struct */
 void perf_metrics__base_to_pop_metrics(const char *monitor_name,
-        const pop_base_metrics_t *base_metrics, dlb_pop_metrics_t *pop_metrics) {
+        const pop_base_metrics_t *base_metrics, dlb_pop_metrics_t *pop_metrics,
+        talp_model_t talp_model) {
 
     /* Compute POP metrics */
     perf_metrics_hybrid_t metrics = {0};
 
     if (base_metrics->useful_time > 0) {
 
-        switch(thread_spd->options.talp_model) {
+        switch(talp_model) {
             case TALP_MODEL_HYBRID_V1:
                 perf_metrics__compute_hybrid_model_v1(&metrics, base_metrics);
                 break;

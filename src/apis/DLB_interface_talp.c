@@ -35,6 +35,9 @@
 #include "talp/sample.h"
 #include "talp/talp.h"
 
+#ifdef MPI_LIB
+#include <mpi.h>
+#endif
 
 /*********************************************************************************/
 /*    TALP                                                                       */
@@ -245,6 +248,18 @@ int DLB_TALP_CollectPOPMetrics(dlb_monitor_t *monitor, dlb_pop_metrics_t *pop_me
     }
     return talp_collect_pop_metrics(thread_spd, monitor, pop_metrics);
 }
+
+#ifdef MPI_LIB
+DLB_EXPORT_SYMBOL
+int DLB_TALP_CollectPOPMetrics_Comm(dlb_monitor_t *monitor, MPI_Comm comm,
+        dlb_pop_metrics_t *pop_metrics) {
+    spd_enter_dlb(thread_spd);
+    if (unlikely(!thread_spd->talp_info)) {
+        return DLB_ERR_NOTALP;
+    }
+    return talp_collect_pop_metrics_comm(thread_spd, monitor, comm, pop_metrics);
+}
+#endif
 
 DLB_EXPORT_SYMBOL
 int DLB_TALP_CollectPOPNodeMetrics(dlb_monitor_t *monitor, dlb_node_metrics_t *node_metrics) {

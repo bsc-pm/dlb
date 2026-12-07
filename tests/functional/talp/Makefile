@@ -24,3 +24,6 @@ hybrid/test_hybrid: hybrid/test_hybrid.c
 .PHONY: clean
 clean:
 	rm -f $(BINARIES)
+	rm -rf .pytest_cache
+	find . -type d -name "__pycache__" -prune -exec rm -rf {} +
+	find . -type f -name "*.pyc" -delete

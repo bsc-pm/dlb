@@ -50,6 +50,7 @@
 #include "talp/talp_record.h"
 #include "talp/talp_types.h"
 #ifdef MPI_LIB
+#include "mpi/mpi_comm.h"
 #include "mpi/mpi_core.h"
 #endif
 
@@ -69,7 +70,7 @@ static int get_hwc_init_across_world(const subprocess_descriptor_t *spd) {
     int hwc_global_statuses = 0;
 
     PMPI_Allreduce(&hwc_local_status, &hwc_global_statuses, 1,
-            MPI_INT, MPI_SUM, getWorldComm());
+            MPI_INT, MPI_SUM, mpi_comm__get_world());
 
     return hwc_global_statuses;
 }
@@ -164,7 +165,7 @@ void talp_init(subprocess_descriptor_t *spd) {
     /* Check HWC status across all process. Every process needs to do the check
      * because it's a collective operation and some process may have been started
      * without the appropriate flag. */
-    if (is_mpi_ready()) {
+    if (mpi_comm__is_world_ready()) {
         int num_procs_with_hwc = get_hwc_init_across_world(spd);
         if (num_procs_with_hwc > 0 && num_procs_with_hwc < _mpi_size) {
             warning0("Hardware Counters initialization has failed, disabling option.");
@@ -213,7 +214,7 @@ void talp_finalize(subprocess_descriptor_t *spd) {
         talp_hwc_finalize();
     }
     if (talp_info->flags.have_energy) {
-	talp_energy_finalize();
+        talp_energy_finalize();
     }
 
     /* Per-process output (no MPI or requested by user) */
@@ -558,15 +559,21 @@ int talp_collect_pop_metrics(const subprocess_descriptor_t *spd,
 
     pop_base_metrics_t base_metrics;
 #ifdef MPI_LIB
-    /* Reduce monitor among all MPI ranks and everbody collects (all-to-all) */
-    perf_metrics__reduce_monitor_into_base_metrics(&base_metrics, monitor, true);
-#else
-    /* Construct base metrics using only the monitor from this process */
-    perf_metrics__local_monitor_into_base_metrics(&base_metrics, monitor, talp_info->flags);
+    if (mpi_comm__is_world_ready()) {
+        /* Reduce monitor among all MPI ranks and everbody collects (all-to-all) */
+        int err = perf_metrics__reduce_monitor_into_base_metrics(
+                &base_metrics, monitor, true, MPI_COMM_NULL);
+        if (err != DLB_SUCCESS) return err;
+    } else
 #endif
+    {
+        /* Construct base metrics using only the monitor from this process */
+        perf_metrics__local_monitor_into_base_metrics(&base_metrics, monitor, talp_info->flags);
+    }
 
     /* Construct output pop_metrics out of base metrics */
-    perf_metrics__base_to_pop_metrics(monitor->name, &base_metrics, pop_metrics);
+    perf_metrics__base_to_pop_metrics(monitor->name, &base_metrics, pop_metrics,
+            spd->options.talp_model);
 
     /* Resume monitor */
     if (resume_region) {
@@ -575,6 +582,35 @@ int talp_collect_pop_metrics(const subprocess_descriptor_t *spd,
 
     return DLB_SUCCESS;
 }
+
+#ifdef MPI_LIB
+int talp_collect_pop_metrics_comm(const subprocess_descriptor_t *spd,
+        dlb_monitor_t *monitor, MPI_Comm comm, dlb_pop_metrics_t *pop_metrics) {
+    talp_info_t *talp_info = spd->talp_info;
+    if (monitor == NULL) {
+        monitor = talp_info->monitor;
+    }
+
+    /* Stop monitor so that metrics are updated */
+    bool resume_region = region_stop(spd, monitor) == DLB_SUCCESS;
+
+    pop_base_metrics_t base_metrics;
+    /* Reduce monitor among all MPI ranks and everbody collects (all-to-all) */
+    int err = perf_metrics__reduce_monitor_into_base_metrics(&base_metrics, monitor, true, comm);
+    if (err != DLB_SUCCESS) return err;
+
+    /* Construct output pop_metrics out of base metrics */
+    perf_metrics__base_to_pop_metrics(monitor->name, &base_metrics, pop_metrics,
+            spd->options.talp_model);
+
+    /* Resume monitor */
+    if (resume_region) {
+        region_start(spd, monitor);
+    }
+
+    return DLB_SUCCESS;
+}
+#endif
 
 /* Node-collective function to compute node_metrics for a given region */
 int talp_collect_pop_node_metrics(const subprocess_descriptor_t *spd,

@@ -20,9 +20,14 @@
 #ifndef PERF_METRICS_H
 #define PERF_METRICS_H
 
+#include "support/types.h"
 #include "talp/talp_types.h"
 #include <stdbool.h>
 #include <stdint.h>
+
+#ifdef MPI_LIB
+#include <mpi.h>
+#endif
 
 typedef struct dlb_monitor_t dlb_monitor_t;
 typedef struct dlb_pop_metrics_t dlb_pop_metrics_t;
@@ -53,14 +58,15 @@ void perf_metrics__infer_mpi_model(
 /*********************************************************************************/
 
 #if MPI_LIB
-void perf_metrics__reduce_monitor_into_base_metrics(pop_base_metrics_t *base_metrics,
-        const dlb_monitor_t *monitor, bool all_to_all);
+int perf_metrics__reduce_monitor_into_base_metrics(pop_base_metrics_t *base_metrics,
+        const dlb_monitor_t *monitor, bool all_to_all, MPI_Comm comm);
 #endif
 
 void perf_metrics__local_monitor_into_base_metrics(pop_base_metrics_t *base_metrics,
         const dlb_monitor_t *monitor, talp_flags_t talp_flags);
 
 void perf_metrics__base_to_pop_metrics(const char *monitor_name,
-        const pop_base_metrics_t *base_metrics, dlb_pop_metrics_t *pop_metrics);
+        const pop_base_metrics_t *base_metrics, dlb_pop_metrics_t *pop_metrics,
+        talp_model_t talp_model);
 
 #endif /* PERF_METRICS_H */

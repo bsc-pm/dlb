@@ -181,11 +181,9 @@ common_srcs = [
   'src/LB_numThreads/omp-tools.h',
   'src/LB_numThreads/ompt-multiplex.h',
   'src/apis/DLB_interface.c',
-  'src/apis/DLB_interfaceF.c',
   'src/apis/DLB_interface_drom.c',
   'src/apis/DLB_interface_sp.c',
   'src/apis/DLB_interface_stats.c',
-  'src/apis/DLB_interface_talp.c',
   'src/apis/DLB_interface_mngo.c',
 ]
 
@@ -203,6 +201,7 @@ libdlb_common = static_library(
 )
 
 sources = [
+  'src/apis/DLB_interface_talp.c',
   'src/support/debug.c',
   'src/support/debug.h',
   'src/support/tracing.c',
@@ -312,6 +311,7 @@ if mpi_dep.found()
   check_mpi_library_version = '''
     #include <mpi.h>
     #include <stdio.h>
+    #include <string.h>
     int main(int argc, char *argv[])
     {
         char version[MPI_MAX_LIBRARY_VERSION_STRING];
@@ -362,6 +362,8 @@ if mpi_dep.found()
 
   # mpi_sources will contain all common sources for libdlb_mpi and libdlb_mpi_instr
   mpi_sources = sources + [
+    'src/mpi/mpi_comm.c',
+    'src/mpi/mpi_comm.h',
     'src/mpi/mpi_core.c',
     'src/mpi/mpi_core.h',
   ]

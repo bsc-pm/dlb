@@ -15,6 +15,7 @@ headers = [
   'dlb_drom.h',
   'dlb_errors.h',
   'dlb_mngo.h',
+  'dlb_mpi.h',
   'dlb_sp.h',
   'dlb_stats.h',
   'dlb_talp.h',

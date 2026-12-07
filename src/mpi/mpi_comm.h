@@ -1,5 +1,5 @@
 /*********************************************************************************/
-/*  Copyright 2009-2021 Barcelona Supercomputing Center                          */
+/*  Copyright 2009-2026 Barcelona Supercomputing Center                          */
 /*                                                                               */
 /*  This file is part of the DLB library.                                        */
 /*                                                                               */
@@ -17,32 +17,34 @@
 /*  along with DLB.  If not, see <https://www.gnu.org/licenses/>.                */
 /*********************************************************************************/
 
-#include "support/dlb_common.h"
+#ifndef HANDLE_MPI_COMM_H
+#define HANDLE_MPI_COMM_H
 
-#ifdef MPI_LIB
 #include <mpi.h>
-#include "mpi/mpi_core.h"
-void mpi_barrier_(MPI_Comm *, int *) __attribute__((weak));
+#include <stdbool.h>
 
-DLB_EXPORT_SYMBOL
-void dlb_mpi_node_barrier(void)  {
-    if (is_mpi_ready()) {
-        int ierror;
-        MPI_Comm mpi_comm_node = getNodeComm();
-        if (mpi_barrier_) {
-            mpi_barrier_(&mpi_comm_node, &ierror);
-        } else {
-            warning("MPI_Barrier symbol could not be found. Please report a ticket.");
-        }
-    }
-}
-#else
-DLB_EXPORT_SYMBOL
-void dlb_mpi_node_barrier(void) {}
-#endif
+typedef struct comm_topology_t {
+    MPI_Comm app_comm;
+    MPI_Comm node_comm;
+    MPI_Comm internode_comm;
+    int rank;
+    int size;
+    int local_rank;
+    int local_size;
+    int node_id;
+    int num_nodes;
+} comm_topology_t;
 
-DLB_EXPORT_SYMBOL
-DLB_ALIAS(void, dlb_mpi_node_barrier_, (void), (), dlb_mpi_node_barrier)
+int  mpi_comm__topology_create(MPI_Comm comm, comm_topology_t *t);
+void mpi_comm__topology_free(comm_topology_t *t);
 
-DLB_EXPORT_SYMBOL
-DLB_ALIAS(void, dlb_mpi_node_barrier__, (void), (), dlb_mpi_node_barrier)
+const comm_topology_t* mpi_comm__get_world_topology(void);
+void mpi_comm__free_world_topology(void);
+
+MPI_Comm mpi_comm__get_world(void);
+MPI_Comm mpi_comm__get_node(void);
+MPI_Comm mpi_comm__get_internode(void);
+
+bool mpi_comm__is_world_ready(void);
+
+#endif /* HANDLE_MPI_COMM_H */

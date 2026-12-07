@@ -31,6 +31,7 @@
 #include "talp/talp_record.h"
 #include "talp/talp_types.h"
 #ifdef MPI_LIB
+#include "mpi/mpi_comm.h"
 #include "mpi/mpi_core.h"
 #endif
 
@@ -66,7 +67,7 @@ static void talp_register_common_mpi_regions(const subprocess_descriptor_t *spd)
     int chars_to_send = nregions * DLB_MONITOR_NAME_MAX;
     int *recvcounts = malloc(_mpi_size * sizeof(int));
     PMPI_Allgather(&chars_to_send, 1, MPI_INT,
-            recvcounts, 1, MPI_INT, getWorldComm());
+            recvcounts, 1, MPI_INT, mpi_comm__get_world());
 
     /* Compute total characters to gather via MPI */
     int i;
@@ -100,7 +101,7 @@ static void talp_register_common_mpi_regions(const subprocess_descriptor_t *spd)
 
         /* Gather all regions */
         PMPI_Allgatherv(sendbuffer, nregions * DLB_MONITOR_NAME_MAX, MPI_CHAR,
-                recvbuffer, recvcounts, displs, MPI_CHAR, getWorldComm());
+                recvbuffer, recvcounts, displs, MPI_CHAR, mpi_comm__get_world());
 
         /* Register all regions. Existing ones will be skipped. */
         for (i=0; i<total_chars; i+=DLB_MONITOR_NAME_MAX) {
@@ -141,14 +142,8 @@ void talp_mpi_init(const subprocess_descriptor_t *spd) {
     }
 }
 
-/* Stop global monitoring region and gather APP data if needed  */
-void talp_mpi_finalize(const subprocess_descriptor_t *spd) {
-
-    ensure(thread_is_profiled(), "A non-profiled thread cannot call talp_mpi_finalize");
-
-    talp_info_t *talp_info = spd->talp_info;
-
-    if (talp_info == NULL || !talp_info->flags.have_mpi) return;
+static void finalize_global_region(
+        const subprocess_descriptor_t *spd, talp_info_t *talp_info) {
 
 #ifdef MPI_LIB
     /* We also need to measure the waiting time of an MPI_Finalize.
@@ -156,7 +151,9 @@ void talp_mpi_finalize(const subprocess_descriptor_t *spd) {
         * The num_mpi_calls variable is also incremented inside those. */
     sync_call_flags_t flags = { .is_mpi = true, .is_blocking = true, .is_collective = true };
     talp_into_sync_call(spd, flags);
-    PMPI_Barrier(getWorldComm());
+    if (mpi_comm__is_world_ready()) {
+        PMPI_Barrier(mpi_comm__get_world());
+    }
     talp_out_of_sync_call(spd, flags);
 #else
     /* Add MPI_Finalize to the number of MPI calls.
@@ -168,6 +165,18 @@ void talp_mpi_finalize(const subprocess_descriptor_t *spd) {
 
     /* Stop global region */
     region_stop(spd, talp_info->monitor);
+}
+
+/* Stop global monitoring region and gather APP data if needed  */
+void talp_mpi_finalize(const subprocess_descriptor_t *spd) {
+
+    ensure(thread_is_profiled(), "A non-profiled thread cannot call talp_mpi_finalize");
+
+    talp_info_t *talp_info = spd->talp_info;
+
+    if (talp_info == NULL || !talp_info->flags.have_mpi) return;
+
+    finalize_global_region(spd, talp_info);
 
     monitor_data_t *monitor_data = talp_info->monitor->_data;
 
@@ -188,16 +197,19 @@ void talp_mpi_finalize(const subprocess_descriptor_t *spd) {
         * registered in the shared memory matches with the number of MPI processes in the node.
         * This check is needed to avoid deadlocks on finalize. */
     if (spd->options.talp_summary) {
-        verbose(VB_TALP, "Gathering TALP metrics");
 
         /* Gather data among processes in the node if node summary is enabled */
         if (spd->options.talp_summary & SUMMARY_NODE) {
+            verbose(VB_TALP, "Gathering TALP node metrics");
             talp_record_node_summary(spd);
         }
 
         /* Gather data among MPIs if any of these summaries is enabled  */
-        if (spd->options.talp_summary
-                & (SUMMARY_POP_METRICS | SUMMARY_PROCESS)) {
+        if (mpi_comm__is_world_ready() &&
+                spd->options.talp_summary & (SUMMARY_POP_METRICS | SUMMARY_PROCESS)) {
+
+            verbose(VB_TALP, "Gathering TALP metrics via MPI");
+
             /* Ensure everyone has the same monitoring regions */
             talp_register_common_mpi_regions(spd);
 
