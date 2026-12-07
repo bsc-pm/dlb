@@ -29,6 +29,8 @@
 #include "LB_core/spd.h"
 #include "apis/dlb.h"
 #include "mpi/mpi_calls_coded.h"
+#include "mpi/mpi_comm.h"
+#include "support/atomic.h"
 #include "support/debug.h"
 #include "support/options.h"
 #include "support/tracing.h"
@@ -39,6 +41,7 @@
 #include <mpi.h>
 #include <unistd.h>
 #include <limits.h>
+#include <pthread.h>
 #include <string.h>
 
 // MPI Globals
@@ -49,18 +52,22 @@ int _node_id = -1;
 int _num_nodes = -1;
 int _process_id = -1;
 
-static int init_from_mpi = 0;
-static int mpi_ready = 0;
-static mpi_set_t lewi_mpi_calls = MPISET_ALL;
+static bool init_from_mpi = false;          /* DLB was init'd from MPI */
+static bool world_active = false;           /* between MPI_Init and MPI_Finalize */
+static int sessions_active = 0;             /* live MPI sessions */
+static atomic_bool mpi_ready = false;       /* world or session model initialized */
 
-static MPI_Comm mpi_comm_world;         /* DLB's own MPI_COMM_WORLD */
-static MPI_Comm mpi_comm_node;          /* MPI Communicator specific to the node */
-static MPI_Comm mpi_comm_internode;     /* MPI Communicator with 1 representative per node */
+static mpi_set_t lewi_mpi_calls = MPISET_ALL;
 
 static MPI_Datatype mpi_int64_type;     /* MPI datatype representing int64_t */
 static MPI_Datatype mpi_uint64_type;    /* MPI datatype representing uint64_t */
 
-static void before_init(void) {
+static pthread_mutex_t state_lock   = PTHREAD_MUTEX_INITIALIZER;
+static pthread_once_t  types_once   = PTHREAD_ONCE_INIT;
+static pthread_once_t  version_once = PTHREAD_ONCE_INIT;
+
+
+static void check_mpi_version(void) {
 #if MPI_VERSION >= 3 && defined(MPI_LIBRARY_VERSION)
     /* If MPI-3, compare the library version with the MPI detected at configure time
      * (only if --debug-opts=warn-mpi-version) */
@@ -84,12 +91,25 @@ static void before_init(void) {
 }
 
 /* Compute global, local ids and create the node communicator */
-static void get_mpi_info(void) {
+static void get_world_info(void) {
 
-    /* Duplicate MPI_COMM_WORLD and get info */
-    PMPI_Comm_dup(MPI_COMM_WORLD, &mpi_comm_world);
-    PMPI_Comm_rank(mpi_comm_world, &_mpi_rank);
-    PMPI_Comm_size(mpi_comm_world, &_mpi_size);
+    /* Create custom world, node, and internode communicators */
+    const comm_topology_t *world_topology = mpi_comm__get_world_topology();
+    if (world_topology == NULL) {
+        warning("Error while getting MPI world info");
+        return;
+    }
+
+    /* Set globals */
+    _mpi_rank = world_topology->rank;
+    _mpi_size = world_topology->size;
+    _process_id = world_topology->local_rank;
+    _mpis_per_node = world_topology->local_size;
+    _node_id = world_topology->node_id;
+    _num_nodes = world_topology->num_nodes;
+}
+
+static void init_mpi_types(void) {
 
     /* Initialize MPI type */
 #if MPI_VERSION >= 3
@@ -99,116 +119,17 @@ static void get_mpi_info(void) {
     PMPI_Type_match_size(MPI_TYPECLASS_INTEGER, sizeof(int64_t), &mpi_int64_type);
     PMPI_Type_match_size(MPI_TYPECLASS_INTEGER, sizeof(uint64_t), &mpi_uint64_type);
 #endif
-
-#if MPI_VERSION >= 3
-    /* Node communicator, obtain also local id and number of MPIs in this node */
-    PMPI_Comm_split_type(mpi_comm_world, MPI_COMM_TYPE_SHARED, 0 /* key */,
-            MPI_INFO_NULL, &mpi_comm_node);
-    PMPI_Comm_rank(mpi_comm_node, &_process_id);
-    PMPI_Comm_size(mpi_comm_node, &_mpis_per_node);
-
-    /* Communicator with 1 representative per node, obtain node id and total number */
-    PMPI_Comm_split(mpi_comm_world, _process_id, 0 /* key */, &mpi_comm_internode);
-    PMPI_Comm_rank(mpi_comm_internode, &_node_id);
-    PMPI_Comm_size(mpi_comm_internode, &_num_nodes);
-#else
-    char hostname[HOST_NAME_MAX] = {'\0'};
-    char (*recvData)[HOST_NAME_MAX] = malloc(_mpi_size * sizeof(char[HOST_NAME_MAX]));
-
-    if (gethostname(hostname, HOST_NAME_MAX)<0) {
-        perror("gethostname");
-    }
-
-    PMPI_Comm_set_errhandler(mpi_comm_world, MPI_ERRORS_RETURN);
-    int error_code = PMPI_Allgather(hostname, HOST_NAME_MAX, MPI_CHAR,
-            recvData, HOST_NAME_MAX, MPI_CHAR, mpi_comm_world);
-
-    if (error_code != MPI_SUCCESS) {
-        char error_string[BUFSIZ];
-        int length_of_error_string;
-
-        PMPI_Error_string(error_code, error_string, &length_of_error_string);
-        fatal( "%3d: %s", _mpi_rank, error_string );
-    }
-
-    int i;
-    _mpis_per_node = 0;
-    for ( i=0; i<_mpi_size; i++ ) {
-        if ( strcmp ( recvData[i], hostname ) == 0 ) {
-            _mpis_per_node++;
-        }
-    }
-
-    int (*procsIds)[2] = malloc(_mpi_size * sizeof(int[2]));
-    if (_mpi_rank==0) {
-        int maxSetNode;
-        // Ceiling division (total_size/node_size)
-        int nodes=(_mpi_size + _mpis_per_node - 1) /_mpis_per_node;
-        int *procsPerNode = malloc(nodes * sizeof(int));
-        char (*nodesIds)[HOST_NAME_MAX] = malloc(nodes * sizeof(char[HOST_NAME_MAX]));
-
-        maxSetNode=0;
-        for (i=0; i<nodes; i++) {
-            memset(nodesIds[i], 0, HOST_NAME_MAX);
-            procsPerNode[i]=0;
-        }
-
-        strcpy(nodesIds[0],recvData[0]);
-        procsPerNode[0]=1;
-        procsIds[0][0]=0;
-        procsIds[0][1]=0;
-        maxSetNode++;
-
-        for(i=1; i<_mpi_size; i++) {
-            int j = 0;
-            while(j<nodes && strcmp(recvData[i],nodesIds[j])) {
-                j++;
-            }
-
-            if(j>=nodes) {
-                strcpy(nodesIds[maxSetNode],recvData[i]);
-                procsIds[i][0]=procsPerNode[maxSetNode];
-                procsIds[i][1]=maxSetNode;
-                procsPerNode[maxSetNode]++;
-                maxSetNode++;
-            } else {
-                strcpy(nodesIds[j],recvData[i]);
-                procsIds[i][0]=procsPerNode[j];
-                procsIds[i][1]=j;
-                procsPerNode[j]++;
-            }
-        }
-        _num_nodes  = nodes;
-        free(nodesIds);
-        free(procsPerNode);
-    }
-
-    free(recvData);
-
-    int data[2];
-    PMPI_Scatter(procsIds, 2, MPI_INT, data, 2, MPI_INT, 0, mpi_comm_world);
-    free(procsIds);
-    _process_id = data[0];
-    _node_id    = data[1];
-
-    /********************************************
-     * _node_id    = _mpi_rank / _mpis_per_node;
-     * _process_id = _mpi_rank % _mpis_per_node;
-     ********************************************/
-
-    PMPI_Comm_split( mpi_comm_world, _node_id, 0, &mpi_comm_node );
-    PMPI_Comm_split( mpi_comm_world, _process_id, 0, &mpi_comm_internode);
-#endif
 }
 
-static void after_init(void) {
-    if (mpi_ready) return;
 
-    /* Fill MPI global variables */
-    get_mpi_info();
+/* --- Helpers to initialize DLB: call with state_lock held ---  */
+
+static void start_dlb_locked(void) {
+
+    if (DLB_ATOMIC_LD_ACQ(&mpi_ready)) return;
 
     if (DLB_Init(0, NULL, NULL) == DLB_SUCCESS) {
-        init_from_mpi = 1;
+        init_from_mpi = true;
     } else {
         // Re-initialize debug again to possibly update the verbose format string
         debug_init(&thread_spd->options);
@@ -227,32 +148,90 @@ static void after_init(void) {
 
     lewi_mpi_calls = thread_spd->options.lewi_mpi_calls;
 
-    mpi_ready = 1;
+    DLB_ATOMIC_ST_REL(&mpi_ready, true);
 }
 
-static void before_finalize(void) {
-    if (mpi_ready) {
-        mpi_ready = 0;
+static void stop_dlb_locked(void) {
+
+    if (world_active || sessions_active > 0) return;
+
+    bool was_mpi_ready = DLB_ATOMIC_EXCH(&mpi_ready, false);
+    if (was_mpi_ready) {
+
         mngo_fini(thread_spd);
         talp_mpi_finalize(thread_spd);
 
+        if (init_from_mpi) {
+            init_from_mpi = false;
+            DLB_Finalize();
+        }
     }
-    if (init_from_mpi) {
-        init_from_mpi = 0;
-        DLB_Finalize();
-    } else {
-        /* Extrae will likely be finalized after this call.
-         * Even if DLB is not yet finalized, finalize the module now to prevent
-         * any further Extrae calls. */
-        instrument_finalize();
-    }
+}
+
+
+/* --- Both models --- */
+
+static void before_init(void) {
+    pthread_once(&version_once, check_mpi_version);
 }
 
 static void after_finalize(void) {}
 
+
+/* --- world model --- */
+
+static void after_init(void) {
+    pthread_mutex_lock(&state_lock);
+    if (!world_active) {
+        world_active = true;
+        get_world_info();
+        pthread_once(&types_once, init_mpi_types);
+        start_dlb_locked();
+    }
+    pthread_mutex_unlock(&state_lock);
+}
+
+static void before_finalize(void) {
+    pthread_mutex_lock(&state_lock);
+    if (world_active) {
+        world_active = false;
+        stop_dlb_locked();
+        mpi_comm__free_world_topology();
+    }
+    pthread_mutex_unlock(&state_lock);
+
+    /* Extrae will likely be finalized after this call.
+     * Regardless of DLB's state, finalize the module now to prevent
+     * any further Extrae calls. */
+    instrument_finalize();
+}
+
+
+/* --- session model --- */
+
+static void after_session_init(void) {
+    pthread_mutex_lock(&state_lock);
+    ++sessions_active;
+    pthread_once(&types_once, init_mpi_types);
+    start_dlb_locked();
+    pthread_mutex_unlock(&state_lock);
+}
+
+static void before_session_finalize(void) {
+    pthread_mutex_lock(&state_lock);
+    if (sessions_active > 0) {
+        --sessions_active;
+        stop_dlb_locked();
+    }
+    pthread_mutex_unlock(&state_lock);
+}
+
+
+/* ---  public functions --- */
+
 void before_mpi(mpi_call_t mpi_call) {
 
-    if (mpi_call & MPI_SEMANTIC_INIT) {
+    if (mpi_call & (MPI_SEMANTIC_INIT | MPI_SEMANTIC_SESSION_INIT)) {
         before_init();
     }
 
@@ -260,7 +239,11 @@ void before_mpi(mpi_call_t mpi_call) {
         before_finalize();
     }
 
-    else if(mpi_ready) {
+    else if (mpi_call & MPI_SEMANTIC_SESSION_FINALIZE) {
+        before_session_finalize();
+    }
+
+    else if(DLB_ATOMIC_LD_ACQ(&mpi_ready)) {
         instrument_event(RUNTIME_EVENT, EVENT_INTO_MPI, EVENT_BEGIN);
 
         bool is_blocking = is_mpi_blocking(mpi_call);
@@ -286,11 +269,15 @@ void after_mpi(mpi_call_t mpi_call) {
         after_init();
     }
 
-    else if (mpi_call & MPI_SEMANTIC_FINALIZE) {
+    else if (mpi_call & (MPI_SEMANTIC_FINALIZE | MPI_SEMANTIC_SESSION_FINALIZE)) {
         after_finalize();
     }
 
-    else if (mpi_ready) {
+    else if (mpi_call & MPI_SEMANTIC_SESSION_INIT) {
+        after_session_init();
+    }
+
+    else if (DLB_ATOMIC_LD_ACQ(&mpi_ready)) {
         instrument_event(RUNTIME_EVENT, EVENT_OUTOF_MPI, EVENT_BEGIN);
 
         bool is_blocking = is_mpi_blocking(mpi_call);
@@ -313,35 +300,35 @@ void after_mpi(mpi_call_t mpi_call) {
     }
 }
 
-int is_mpi_ready(void) {
-    return mpi_ready;
-}
 
 /* Finalize MPI variables and other modules in case DLB_Finalize is called preemptively */
 void mpi_core_finalize(void) {
-    if (mpi_ready) {
-        mpi_ready = 0;
-        init_from_mpi = 0;
+    init_from_mpi = false;
+    bool was_mpi_ready = DLB_ATOMIC_EXCH(&mpi_ready, false);
+    if (was_mpi_ready) {
+        mngo_fini(thread_spd);
         talp_mpi_finalize(thread_spd);
     }
 }
 
-void mpi_core_reset_after_fork(void) {
-    mpi_ready = 0;
-    init_from_mpi = 0;
+void mpi_core__atfork_prepare(void) {
+    pthread_mutex_lock(&state_lock);
 }
 
-MPI_Comm getWorldComm(void) {
-    return mpi_comm_world;
+void mpi_core__atfork_parent(void) {
+    pthread_mutex_unlock(&state_lock);
 }
 
-MPI_Comm getNodeComm(void) {
-    return mpi_comm_node;
+void mpi_core__atfork_child(void) {
+    DLB_ATOMIC_ST_REL(&mpi_ready, false);
+    init_from_mpi = false;
+    world_active = false;
+    sessions_active = false;
+    _mpi_rank = _mpi_size = _mpis_per_node = _node_id = _num_nodes = _process_id = -1;
+    mpi_comm__free_world_topology();
+    pthread_mutex_unlock(&state_lock);
 }
 
-MPI_Comm getInterNodeComm(void) {
-    return mpi_comm_internode;
-}
 
 MPI_Datatype get_mpi_int64_type(void) {
     return mpi_int64_type;

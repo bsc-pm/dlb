@@ -61,6 +61,8 @@ typedef enum mpi_call_semantics_t {
     MPI_SEMANTIC_INIT                = 1 << 29,
     MPI_SEMANTIC_FINALIZE            = 1 << 30,
     MPI_SEMANTIC_SPAWN               = 1 << 31,
+    MPI_SEMANTIC_SESSION_INIT        = 1ULL << 32,
+    MPI_SEMANTIC_SESSION_FINALIZE    = 1ULL << 33,
 } mpi_call_semantics_t;
 
 typedef enum mpi_call_t {

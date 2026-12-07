@@ -1371,7 +1371,7 @@
         {
             "name": "MPI_Session_finalize",
             "since": "MPI-4.0",
-            "tags": "proc_management, non_local, blocking, collective, maybe_blocking_sync"
+            "tags": "proc_management, non_local, blocking, collective, maybe_blocking_sync, session_finalize"
         },
         {
             "name": "MPI_Session_get_info",
@@ -1392,7 +1392,7 @@
         {
             "name": "MPI_Session_init",
             "since": "MPI-4.0",
-            "tags": "proc_management, local"
+            "tags": "proc_management, local, session_init"
         },
         {
             "name": "MPI_Unpublish_name",

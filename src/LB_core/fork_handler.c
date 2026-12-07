@@ -48,6 +48,9 @@ static void dlb_atfork_prepare(void) {
     shmem_talp__atfork_prepare();
     node_barrier__atfork_prepare();
     spd_atfork_prepare();
+#if MPI_LIB
+    mpi_core__atfork_prepare();
+#endif
 }
 
 static void dlb_atfork_parent(void) {
@@ -60,6 +63,9 @@ static void dlb_atfork_parent(void) {
     shmem_talp__atfork_parent();
     node_barrier__atfork_parent();
     spd_atfork_parent();
+#if MPI_LIB
+    mpi_core__atfork_parent();
+#endif
 }
 
 static void dlb_atfork_child(void) {
@@ -72,13 +78,13 @@ static void dlb_atfork_child(void) {
     shmem_talp__atfork_child();
     node_barrier__atfork_child();
     spd_atfork_child();
+#if MPI_LIB
+    mpi_core__atfork_child();
+#endif
 
     shmem_barrier__reset_after_fork();
     instrument_reset_after_fork();
     thread_ctx_reset_after_fork();
-#if MPI_LIB
-    mpi_core_reset_after_fork();
-#endif
 }
 
 static pthread_once_t once = PTHREAD_ONCE_INIT;

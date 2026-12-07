@@ -83,6 +83,7 @@ dlb_c_headers =                      \
 	src/apis/dlb_drom.h          \
 	src/apis/dlb_errors.h        \
 	src/apis/dlb_mngo.h          \
+	src/apis/dlb_mpi.h          \
 	src/apis/dlb_sp.h            \
 	src/apis/dlb_stats.h         \
 	src/apis/dlb_talp.h          \
@@ -276,11 +277,9 @@ COMMON_SRCS = \
 	src/LB_numThreads/omp-tools.h           \
 	src/LB_numThreads/ompt-multiplex.h      \
 	src/apis/DLB_interface.c                \
-	src/apis/DLB_interfaceF.c               \
 	src/apis/DLB_interface_drom.c           \
 	src/apis/DLB_interface_sp.c             \
 	src/apis/DLB_interface_stats.c          \
-	src/apis/DLB_interface_talp.c           \
 	src/apis/DLB_interface_mngo.c           \
 	$(END)
 
@@ -382,6 +381,7 @@ endif # HAVE_FORTRAN
 # libdlb.so
 #********************************************************************************
 SRCS = \
+	src/apis/DLB_interface_talp.c           \
 	src/support/debug.c                     \
 	src/support/debug.h                     \
 	src/support/tracing.c                   \
@@ -520,6 +520,8 @@ endif
 #********************************************************************************
 if BUILD_MPI_LIB
 MPI_SRCS = \
+	src/mpi/mpi_comm.c           \
+	src/mpi/mpi_comm.h           \
 	src/mpi/mpi_core.c           \
 	src/mpi/mpi_core.h           \
 	$(END)
@@ -656,6 +658,8 @@ endif # BUILD_MPI_LIB
 #********************************************************************************
 if BUILD_MPIC_LIB
 MPIC_SRCS = \
+	src/mpi/mpi_comm.c           \
+	src/mpi/mpi_comm.h           \
 	src/mpi/mpi_core.c           \
 	src/mpi/mpi_core.h           \
 	$(END)
@@ -715,6 +719,8 @@ endif # BUILD_MPIC_LIB
 #********************************************************************************
 if BUILD_MPIF_LIB
 MPIF_SRCS = \
+	src/mpi/mpi_comm.c           \
+	src/mpi/mpi_comm.h           \
 	src/mpi/mpi_core.c           \
 	src/mpi/mpi_core.h           \
 	$(END)

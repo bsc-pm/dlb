@@ -29,6 +29,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef MPI_LIB
+#include <mpi.h>
+#endif
+
 typedef struct SubProcessDescriptor subprocess_descriptor_t;
 
 
@@ -50,6 +54,12 @@ int talp_query_pop_node_metrics(const char *name, struct dlb_node_metrics_t *nod
 /* TALP collect functions for 1st party programs */
 int talp_collect_pop_metrics(const subprocess_descriptor_t *spd,
         struct dlb_monitor_t *monitor, struct dlb_pop_metrics_t *pop_metrics);
+
+#ifdef MPI_LIB
+int talp_collect_pop_metrics_comm(const subprocess_descriptor_t *spd,
+        dlb_monitor_t *monitor, MPI_Comm comm, dlb_pop_metrics_t *pop_metrics);
+#endif
+
 int talp_collect_pop_node_metrics(const subprocess_descriptor_t *spd,
         struct dlb_monitor_t *monitor, struct dlb_node_metrics_t *node_metrics);
 
