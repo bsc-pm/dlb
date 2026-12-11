@@ -328,8 +328,6 @@ static int range_profiler_start_ctx_locked(ctx_profiling_state_t *ctx_state) {
         return DLB_BACKEND_ERROR;
     }
 
-    CHECK_CUPTI(cuptiRangeProfilerStart(&startRangeProfiler));
-
     // Push range
     CUpti_RangeProfiler_PushRange_Params pushRangeParams = {
         .structSize = CUpti_RangeProfiler_PushRange_Params_STRUCT_SIZE,
