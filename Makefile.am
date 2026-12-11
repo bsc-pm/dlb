@@ -336,6 +336,14 @@ FORTRAN_MOD_CONSUMERS = \
 	src/mpi/libdlb_mpi_dbg_la-mpi_wrappers_f08_comm_spawn.lo      \
 	src/mpi/libdlb_mpif_la-mpi_wrappers_f08_comm_spawn.lo         \
 	src/mpi/libdlb_mpif_dbg_la-mpi_wrappers_f08_comm_spawn.lo     \
+	src/mpi/libdlb_mpi_la-mpi_wrappers_f08.lo                     \
+	src/mpi/libdlb_mpi_dbg_la-mpi_wrappers_f08.lo                 \
+	src/mpi/libdlb_mpif_la-mpi_wrappers_f08.lo                    \
+	src/mpi/libdlb_mpif_dbg_la-mpi_wrappers_f08.lo                \
+	src/mpi/libdlb_mpi_la-mpi_wrappers_f08ts.lo                   \
+	src/mpi/libdlb_mpi_dbg_la-mpi_wrappers_f08ts.lo               \
+	src/mpi/libdlb_mpif_la-mpi_wrappers_f08ts.lo                  \
+	src/mpi/libdlb_mpif_dbg_la-mpi_wrappers_f08ts.lo              \
 	$(END)
 
 $(FORTRAN_MOD_CONSUMERS) : mod_string.mod
